@@ -37,7 +37,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       MODE: ${{ matrix.mode }}
-      COREKIT_REV: 8a12395c06c30a4e1445d4a1e074c5c8ab8c936c
+      COREKIT_REV: 6226892f724679f8a662c9c92d1bece29a981ba2
       CORE_REPO: https://github.com/${{ github.repository }}
       PLUGIN_ID: shinki.emu.musica
       PRODUCER: shinki-emu-musica
