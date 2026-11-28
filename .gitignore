@@ -1,0 +1,7 @@
+/target/
+/.work/
+/.tmp/
+key.toml
+Formats.dat
+*.paz
+*.paz[0-9]*
