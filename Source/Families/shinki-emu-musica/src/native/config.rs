@@ -122,7 +122,9 @@ static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
             header: abi::Header::of::<abi::Descriptor>(),
             family_id: bytes(crate::provider::FAMILY_ID),
             plugin_id: bytes(crate::provider::PLUGIN_ID),
-            version: bytes(env!("CARGO_PKG_VERSION")),
+            version: bytes(
+                option_env!("SHINKI_EMU_PRODUCT_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
+            ),
             capabilities: CAPABILITIES,
             formats: formats.as_ptr(),
             format_count: formats.len(),
