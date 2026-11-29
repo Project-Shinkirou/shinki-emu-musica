@@ -12,6 +12,42 @@ cargo test --locked -p shinki-emu-musica --lib paz::tests::
 cargo test --locked -p shinki-emu-musica-cli
 ```
 
+## Offline SC localization
+
+Query `shinki.emu.patch_transform` version `1` and invoke `localize-script-v1`
+with the bytes of one already expanded SC file. The caller extracts the script
+and resolves `.include` directives. No session or game paths are needed.
+
+The UTF-8 JSON parameters have exactly two fields:
+
+```json
+{
+  "encoding": "shift_jis",
+  "translation_table": {
+    "version": 2,
+    "source_encoding": "cp932",
+    "hash_collision_policy": "first_record",
+    "names": [],
+    "dialogue": []
+  }
+}
+```
+
+`encoding` is the script's primary encoding (`shift_jis` or `gbk`). Native SC
+detection can select the other encoding if it strictly decodes more lines.
+`source_encoding` describes the table's original text bytes (`cp932` or `gbk`).
+Each `names` or `dialogue` record has exactly three fields: `source_hash` (the
+31-bit Musica 131 rolling hash of the original display bytes), `source_sha256`
+(64 hex digits for auditing), and `text` (UTF-8 replacement text, at most 64 KiB,
+no NUL). The first record for a hash wins within each array, and names take
+precedence over dialogue. The SHA-256 does not affect lookup.
+
+Parameters are limited to 1 MiB; source and rewritten SC are each limited to
+16 MiB. Musica validates the rewritten script before calling the sink. The sink
+receives the complete native SC bytes if nonempty, with translated display
+operands and original control flow. Request or rewrite errors emit no bytes;
+a sink error is returned unchanged.
+
 ## CI packages
 
 [CI](.github/workflows/ci.yml) builds from this repository and a pinned CoreKit checkout. It resolves runtime and license dependencies from the Cargo build report, then stages and verifies each artifact before upload.

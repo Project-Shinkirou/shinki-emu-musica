@@ -30,7 +30,9 @@ Android 离屏渲染使用 RoukakuEngine 的原生 Vulkan 策略，实例创建�
 
 正文替换是可选服务；禁用时直接显示原文。启用时只暂停当前消息推进，效果和音频继续。请求具有 session/generation identity，加载和关闭取消旧请求。失败、15 秒 timeout、错误 response 或无法排版的替换保留原文，不自动重试。正文和错误 payload 不写日志。
 
-本地化补丁离线写入原生 SC，核心不读取 `translation_table` 或 `translation_mode`。转换只改消息姓名、正文和选项的显示操作数，分支目标、语音资源和原脚本控制保持不变。旧字典的有序 first-record/131 rolling hash 仅在转换时使用，不会随游戏安装运行时翻译表。
+本地化补丁离线写入原生 SC；播放会话不读取 `translation_table` 或 `translation_mode` 配置项。转换只改消息姓名、正文和选项的显示操作数，分支目标、语音资源和原脚本控制保持不变。旧字典的有序 first-record/131 rolling hash 仅在转换时使用，不会随游戏安装运行时翻译表。
+
+宿主可通过 [Musica 原生 SC 转换接口](../../../README.md#offline-sc-localization) 传入已展开的单个脚本和翻译表。接口只返回转换后的脚本字节，不访问游戏目录。
 
 原生 SC 的显示操作数支持 `\u{hex}` Unicode scalar 字面转义：译文中的空格、冒号、反斜杠和 `\a`、`\v` 等字符不会变成分词、选择目标或 VM 控制。描述符声明 `CAP_NATIVE_EMBEDDED_TEXT`（256），供宿主检查。译文直接进入 VM 消息、历史和原生存档；恢复不把已经显示的文本重新解析为脚本。`font_path` 为空时沿用打包字体；配置时读取实际字体的首个 face、内部 family 和 Unicode coverage，交给同一个 Cosmic provider，缺失、损坏或缺字明确失败。
 
@@ -65,8 +67,6 @@ Yorino 的带括号姓名由核心根据实际 SC speaker 生成。补丁只写�
 同一 key.toml 可以可选地声明 `texture_overrides`。它是 `musica:/` 原资源 URI 到游戏目录内安全相对 PNG 路径的显式映射，例如 `musica:/bg/BG.png` 到 `hd/BG.png`。启动先验证原资源、帧数和映射路径，首次使用先解码原资源；逻辑尺寸与 ANI 原点始终来自原资源，替换图只提供物理像素。静态 PNG 与单帧 ANI 支持 PNG 替换；多帧 ANI、SQZ、缺失文件、非法路径、尺寸超限和解码失败都明确报错，不回退原图。原生和替换纹理共用 SDK `TextureCache`，通过不同 cache identity 区分。高清素材放在 ignored 私有目录，不进入仓库、日志或存档。
 
 `texture_variants` 是另一个可选映射。键是脚本请求的精确 PNG URI；`source` 指向已有的 PAZ PNG，提供逻辑尺寸和立绘定位；`path` 指向游戏目录内的生成 PNG，提供实际像素。变体不能占用原生资源或普通替换的 URI，也不能共用输出路径。没有显式变体或同名归档成员时，单独的 `[mono]` 前缀按原版规则从未加前缀的 PAZ PNG 派生灰度图，不使用普通替换图的像素。大小写不同、其他前缀和缺失原图仍按资源错误处理。省略 `texture_variants` 的旧 `keys.v2` 和已有转换输出仍可读取。
-
-离线补丁可在写完归档、`key.toml` 和普通替换图后调用 `ctx.musica_texture_variants(profile_path, resource_paths, variants)`。`variants` 按精确 URI 声明 `source`、`path` 和 `conversion`；`cnbg_mono` 从同一 `source` 的已生成替换 PNG 取像素，`native_mono` 直接读 PAZ PNG。前者对所有像素计算 `(30R + 59G + 11B) / 100`，后者仅处理非全透明像素并用 `(5R + 2G + B) / 8`。两者均向下取整且保留 alpha。生成图只写入当前事务的新路径，完成后才更新该事务内的 profile；源安装不会被这个入口直接改写。
 
 PAZ 的边界/重叠校验、分卷读取、Blowfish/RC4、XOR、解压和源文件变化校验保留。SDK 的 `ArchiveManifest` 是核心本地索引，不是 Host VFS 或产品 package。配置相对路径以游戏目录为基准，资源始终限于游戏目录内；公共读取错误使用 `SHINKI_EMU_PROFILE_*`。读取不运行 managed helper、BinaryFormatter 或 executable patch。
 

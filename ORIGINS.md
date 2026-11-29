@@ -8,6 +8,5 @@ The following files are the original LFS payloads from the ShinkiEMU revision, s
 | --- | --- | --- |
 | `Assets/Fonts/NotoSansJP-Variable.ttf` | `c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f` | AstraEngine font assets, [OFL 1.1](Assets/Fonts/OFL-NotoSansJP.txt) |
 | `Assets/Fonts/NotoSansSC-Variable.ttf` | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` | AstraEngine font assets, [OFL 1.1](Assets/Fonts/OFL-NotoSansSC.txt) |
-| `Fixtures/Media/flower-roar.mp4` | `e1c862ba5b75e31414d3945d6bdf9c7691af94eea1be84190fbe5531d6fec341` | AstraEngine `Engine/Fixtures/PublicDomainMedia`, derived from MDN interactive-examples media, [CC0 1.0](Fixtures/Media/CC0-1.0.txt) |
 
-[CoreKit](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit) provides the shared ABI, SDK, build helpers, FFmpeg/libass, and the pure Musica format and key-file readers. Their exact dependencies are recorded in `Cargo.lock`. The CLI accepts user-supplied source files; no games, keys, GARbro databases, or private saves are included.
+[CoreKit](https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit) provides the shared ABI, SDK, build helpers, and FFmpeg/libass. Musica owns the pure format and key-file readers, relocated from CoreKit to `Source/Families/shinki-emu-musica-format` and `Source/Families/shinki-emu-musica-keys`. Their exact dependencies are recorded in `Cargo.lock`. The CLI accepts user-supplied source files; no games, keys, GARbro databases, or private saves are included.

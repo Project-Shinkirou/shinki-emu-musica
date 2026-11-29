@@ -627,6 +627,64 @@ static MENU_API: abi::SessionMenuApi = abi::SessionMenuApi {
     items: MENU.as_ptr(),
     count: 8,
 };
+
+static PATCH_TRANSFORM: abi::PatchTransformV1 = abi::PatchTransformV1 {
+    header: abi::PatchTransformV1::HEADER,
+    transform: Some(transform),
+};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalizeScriptParameters<'a> {
+    encoding: crate::ScriptEncoding,
+    #[serde(borrow)]
+    translation_table: &'a serde_json::value::RawValue,
+}
+
+fn patch_failure(status: abi::Status, message: &'static str) -> Failure {
+    Failure::new(status, "SHINKI_EMU_MUSICA_PATCH_TRANSFORM", message)
+}
+
+unsafe extern "C" fn transform(
+    operation: abi::Bytes,
+    input: abi::Bytes,
+    parameters: abi::Bytes,
+    context: *mut c_void,
+    write: Option<abi::PatchWrite>,
+    error: *mut abi::Error,
+) -> abi::Status {
+    boundary(error, || {
+        let operation = unsafe { operation.text(abi::MAX_PATCH_OPERATION_BYTES) }.map_err(invalid)?;
+        if operation.is_empty() || !operation.is_ascii() {
+            return Err(invalid(abi::INVALID_ARGUMENT));
+        }
+        if operation != "localize-script-v1" {
+            return Err(patch_failure(abi::UNSUPPORTED, "unsupported Musica patch operation"));
+        }
+        let write = write.ok_or_else(|| invalid(abi::INVALID_ARGUMENT))?;
+        let input =
+            unsafe { input.as_slice(crate::script_loader::MAX_SCRIPT_BYTES) }.map_err(invalid)?;
+        let parameters =
+            unsafe { parameters.as_slice(abi::MAX_PATCH_PARAMETERS_BYTES) }.map_err(invalid)?;
+        let parameters: LocalizeScriptParameters<'_> = serde_json::from_slice(parameters)
+            .map_err(|_| patch_failure(abi::INVALID_ARGUMENT, "invalid localization parameters"))?;
+        let table =
+            crate::MusicaTranslationTable::from_json(parameters.translation_table.get().as_bytes())
+                .map_err(|_| {
+                    patch_failure(abi::INVALID_ARGUMENT, "invalid Musica v2 translation table")
+                })?;
+        let (output, _) = crate::embed_sc_localization(input, &table, parameters.encoding)
+            .map_err(|_| patch_failure(abi::INVALID_ARGUMENT, "cannot localize native SC"))?;
+        if !output.is_empty() {
+            let status = unsafe { write(context, abi::Bytes::new(&output)) };
+            if status != abi::OK {
+                return Err(patch_failure(status, "patch output sink rejected bytes"));
+            }
+        }
+        Ok(())
+    })
+}
+
 unsafe extern "C" fn extension(
     name: abi::Bytes,
     version: u32,
@@ -651,6 +709,10 @@ unsafe extern "C" fn extension(
     }
     if name == abi::CONFIG_PATHS_EXTENSION && version == abi::CONFIG_PATHS_VERSION {
         unsafe { output.write((&raw const config::PATHS).cast()) };
+        return abi::OK;
+    }
+    if name == abi::PATCH_TRANSFORM_EXTENSION && version == abi::PATCH_TRANSFORM_VERSION {
+        unsafe { output.write((&raw const PATCH_TRANSFORM).cast()) };
         return abi::OK;
     }
     if name != abi::MODULE_OWNER_EXTENSION || version != abi::MODULE_OWNER_VERSION {

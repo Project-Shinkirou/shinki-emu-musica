@@ -1,0 +1,10 @@
+repo = "https://github.com/Project-Shinkirou/shinki-emu-musica"
+plugin_id = "shinki.emu.musica"
+
+[ohos]
+producer = "shinki-emu-musica"
+library_package = "shinki-emu-core-shinki-emu-musica"
+
+[ohos.targets]
+aarch64-unknown-linux-ohos = { soname = "libshinki_emu_core_musica.so", workflow = true }
+x86_64-unknown-linux-ohos = { soname = "libshinki_emu_core_musica.so", workflow = false }
