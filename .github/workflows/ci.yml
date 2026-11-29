@@ -149,6 +149,7 @@ jobs:
         run: |
           cargo test --locked -p shinki-emu-musica --lib --target "$TARGET" paz::tests::
           cargo test --locked -p shinki-emu-musica --lib --target "$TARGET" query_has_one_native_table_and_rejects_other_versions
+          cargo test --locked -p shinki-emu-musica --test patch_transform --target "$TARGET"
           cargo test --locked -p shinki-emu-musica-cli --target "$TARGET"
       - name: Resolve the library, runtime and license closure
         run: |
