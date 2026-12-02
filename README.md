@@ -2,6 +2,21 @@
 
 First-party PAZ/SC engine with the ShinkiEMU C ABI v3 (`shinki.emu.musica`). The dynamic entry exports `shinki_emu_query`; static hosts call `musica_query`. See the [engine notes](Source/Families/shinki-emu-musica/README.md), [formats and behavior](docs/en/cores/shinki-emu-musica.md), and [source origins](ORIGINS.md).
 
+## Screenshots
+
+Captured directly with `shinki-emu-headless run` (`shinki.emu.musica` 0.1.0-beta.6, 1280×720) using user-supplied game data (*Natsuzora no Perseus*).
+
+<table>
+  <tr>
+    <td><img src="docs/assets/screenshots/title.webp" alt="Shinki Musica headless capture — Natsuzora no Perseus opening title card"></td>
+    <td><img src="docs/assets/screenshots/gameplay.webp" alt="Shinki Musica headless capture — Natsuzora no Perseus in-game scene"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Vertical Japanese typography &amp; opening sequence</sub></td>
+    <td align="center"><sub>Hardware offscreen compositing &amp; translucent dialogue overlay</sub></td>
+  </tr>
+</table>
+
 ## Build and test
 
 For local staging, place the ShinkiEMU-CoreKit checkout at `../CoreKit` at the exact revision in [CI](.github/workflows/ci.yml). Use the Rust toolchain in `rust-toolchain.toml` and install the native tools listed in CI.
