@@ -1,0 +1,10 @@
+{
+  "display_name": "Shinki Musica",
+  "android_context": "required",
+  "implementations": [
+    {
+      "plugin_id": "shinki.emu.musica",
+      "family_id": "musica"
+    }
+  ]
+}
