@@ -9,6 +9,8 @@ use kira::{
     backend::{Backend, Renderer},
     sound::static_sound::{StaticSoundData, StaticSoundHandle},
 };
+#[cfg(not(target_env = "ohos"))]
+use roukaku_platform::AudioWakeRegistration;
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_env = "ohos"))]
 use shinki_emu_sdk::NativeAudioOutput;
@@ -18,7 +20,7 @@ use std::{
     collections::BTreeMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc::{Receiver, SyncSender, TrySendError, sync_channel},
     },
     thread::{self, JoinHandle},
@@ -61,7 +63,6 @@ enum Command {
     Suspend(bool),
     Preferences(AudioPreferences),
     Duration(u32, SyncSender<SessionResult<u32>>),
-    VoiceLevel(SyncSender<SessionResult<u32>>),
 }
 pub(crate) struct Audio {
     #[cfg(feature = "ffmpeg-vcpkg")]
@@ -70,8 +71,11 @@ pub(crate) struct Audio {
     sink: Option<Arc<AudioSinkBox>>,
     stop: Arc<AtomicBool>,
     backpressured: AtomicBool,
+    voice_level: Arc<AtomicU32>,
     failure: Arc<Mutex<Option<SessionError>>>,
     worker: Option<JoinHandle<()>>,
+    #[cfg(not(target_env = "ohos"))]
+    wake: AudioWakeRegistration,
 }
 impl Audio {
     pub fn start(
@@ -84,6 +88,8 @@ impl Audio {
         let sink = sink.map(Arc::new);
         let stop = Arc::new(AtomicBool::new(false));
         let failure = Arc::new(Mutex::new(None));
+        let voice_level = Arc::new(AtomicU32::new(u32::MAX));
+        let worker_level = voice_level.clone();
         let (tx, rx) = sync_channel(COMMAND_CAPACITY);
         let (ready_tx, ready_rx) = sync_channel(1);
         let (s, c, f) = (sink.clone(), stop.clone(), failure.clone());
@@ -91,6 +97,10 @@ impl Audio {
         let movie = Arc::new(Mutex::new(None));
         #[cfg(feature = "ffmpeg-vcpkg")]
         let movie_worker = movie.clone();
+        #[cfg(not(target_env = "ohos"))]
+        let wake = AudioWakeRegistration::default();
+        #[cfg(not(target_env = "ohos"))]
+        let worker_wake = wake.clone();
         let worker = thread::Builder::new()
             .name("musica-audio".into())
             .spawn(move || {
@@ -99,8 +109,11 @@ impl Audio {
                         archive,
                         s.clone(),
                         c.clone(),
+                        #[cfg(not(target_env = "ohos"))]
+                        worker_wake,
                         &rx,
                         &ready_tx,
+                        &worker_level,
                         #[cfg(feature = "ffmpeg-vcpkg")]
                         movie_worker,
                     )
@@ -146,8 +159,11 @@ impl Audio {
             sink,
             stop,
             backpressured: AtomicBool::new(false),
+            voice_level,
             failure,
             worker: Some(worker),
+            #[cfg(not(target_env = "ohos"))]
+            wake,
         })
     }
     pub fn check(&self) -> SessionResult<()> {
@@ -217,10 +233,9 @@ impl Audio {
     /// Voice stream (id 4) peak level in per-mille with the native 300 ms
     /// half-life decay, sampled from the decoded frames at the playhead and
     /// scaled by the current stream volume.
-    pub fn voice_level(&self) -> SessionResult<Receiver<SessionResult<u32>>> {
-        let (tx, rx) = sync_channel(1);
-        self.send(Command::VoiceLevel(tx))?;
-        Ok(rx)
+    pub fn voice_level(&self) -> Option<u32> {
+        let level = self.voice_level.load(Ordering::Acquire);
+        (level != u32::MAX).then_some(level)
     }
     #[cfg(test)]
     pub fn snapshot(&self) -> SessionResult<Vec<SoundSnapshot>> {
@@ -257,6 +272,8 @@ impl Audio {
     }
     fn fail_request(&self, failure: SessionError) -> SessionError {
         self.stop.store(true, Ordering::Release);
+        #[cfg(not(target_env = "ohos"))]
+        self.wake.notify();
         if let Ok(mut slot) = self.failure.lock()
             && slot.is_none()
         {
@@ -274,6 +291,8 @@ impl Audio {
             return self.check();
         }
         self.stop.store(true, Ordering::Release);
+        #[cfg(not(target_env = "ohos"))]
+        self.wake.notify();
         let cancel = self.sink.as_ref().map(|sink| sink.cancel()).transpose();
         let joined = self
             .worker
@@ -303,21 +322,21 @@ enum Output {
     Sink(Arc<AudioSinkBox>),
 }
 impl Output {
-    fn open(sink: Option<Arc<AudioSinkBox>>, stop: &Arc<AtomicBool>) -> SessionResult<Self> {
+    fn open(
+        sink: Option<Arc<AudioSinkBox>>,
+        #[cfg(not(target_env = "ohos"))] wake: AudioWakeRegistration,
+    ) -> SessionResult<Self> {
         match sink {
             Some(sink) => Ok(Self::Sink(sink)),
             #[cfg(not(target_env = "ohos"))]
-            None => Ok(Self::Device(Box::new(NativeAudioOutput::open(
-                stop.clone(),
-            )?))),
+            None => Ok(Self::Device(Box::new(
+                NativeAudioOutput::open_bounded_with_wake(Duration::from_millis(500), wake)?,
+            ))),
             #[cfg(target_env = "ohos")]
-            None => {
-                let _ = stop;
-                Err(error(
-                    "SHINKI_EMU_MUSICA_AUDIO_OUTPUT",
-                    "OHOS requires an OHAudio sink",
-                ))
-            }
+            None => Err(error(
+                "SHINKI_EMU_MUSICA_AUDIO_OUTPUT",
+                "OHOS requires an OHAudio sink",
+            )),
         }
     }
     fn write(&mut self, samples: Vec<f32>, stop: &AtomicBool) -> SessionResult<Option<Vec<f32>>> {
@@ -342,15 +361,22 @@ fn run(
     archive: Arc<MusicaMountedVfs>,
     sink: Option<Arc<AudioSinkBox>>,
     stop: Arc<AtomicBool>,
+    #[cfg(not(target_env = "ohos"))] wake: AudioWakeRegistration,
     commands: &Receiver<Command>,
     ready: &SyncSender<SessionResult<()>>,
+    voice_level: &AtomicU32,
     #[cfg(feature = "ffmpeg-vcpkg")] movie: Arc<Mutex<Option<Arc<MoviePcm>>>>,
 ) -> SessionResult<()> {
     let mut mixer = Mixer::new()?;
-    let mut output = Output::open(sink, &stop)?;
+    let mut output = Output::open(
+        sink,
+        #[cfg(not(target_env = "ohos"))]
+        wake,
+    )?;
     let _ = ready.send(Ok(()));
     let mut samples = vec![0.0; 512 * 2];
     let mut suspended = false;
+    let mut blocks = 0;
     'running: while !stop.load(Ordering::Acquire) {
         for command in commands.try_iter().take(COMMAND_CAPACITY) {
             if stop.load(Ordering::Acquire) {
@@ -393,15 +419,16 @@ fn run(
                     let _ = reply.send(result.clone());
                     result?;
                 }
-                Command::VoiceLevel(reply) => {
-                    let level = mixer.voice_level_milli();
-                    let _ = reply.send(Ok(level));
-                }
             }
         }
         samples.fill(0.0);
         if !suspended {
             mixer.render(&mut samples);
+            // Three 512-frame blocks approximate the meter's 30 ms window.
+            blocks = (blocks + 1) % 3;
+            if blocks == 0 {
+                voice_level.store(mixer.voice_level_milli(), Ordering::Release);
+            }
         }
         #[cfg(feature = "ffmpeg-vcpkg")]
         let movie_mix = if !suspended {

@@ -272,7 +272,13 @@ impl Scene {
     }
     fn append_text_commands(&self, target: &mut Vec<SceneCommand>, text: Vec<SceneCommand>) {
         target.push(SceneCommand::PushTransform {
-            transform: self.canvas.raster_to_logical_transform(),
+            // Text commands are in pixels at the font raster density, with
+            // their origin at the logical stage corner.
+            transform: roukaku_media_core::Transform2D {
+                m11: self.text.raster_scale().recip(),
+                m22: self.text.raster_scale().recip(),
+                ..roukaku_media_core::Transform2D::IDENTITY
+            },
         });
         target.extend(text);
         target.push(SceneCommand::PopTransform);
@@ -567,9 +573,11 @@ impl Scene {
             .canvas
             .viewport_rect()
             .map_err(|_| error("SHINKI_EMU_MUSICA_CANVAS", "stage viewport is invalid"))?;
+        let original_len = commands.len();
         self.texture_residency
             .prepare(&mut commands)
             .map_err(|cause| error("SHINKI_EMU_MUSICA_TEXTURE_RESIDENCY", &cause.to_string()))?;
+        crate::asset_filter::register(&self.output, self.canvas, &mut commands, original_len)?;
         let mut mapped = Vec::with_capacity(commands.len() + 4);
         // The viewport is a raster-space boundary. Push it while the command
         // stack is still in identity space, then map logical commands into

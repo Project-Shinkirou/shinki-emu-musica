@@ -85,6 +85,7 @@ fn query_has_one_native_table_and_rejects_other_versions() {
 #[test]
 fn config_path_picker_uses_the_private_profile_parser_without_opening_a_session() {
     unsafe extern "C" fn discard_log(_: *mut c_void, _: *const abi::LogRecord) {}
+    unsafe extern "C" fn flush_logs(_: *mut c_void) {}
 
     let root = tempfile::tempdir().unwrap();
     crate::test_fixture::game(root.path(), b"fixture SC payload");
@@ -93,7 +94,7 @@ fn config_path_picker_uses_the_private_profile_parser_without_opening_a_session(
         header: abi::Header::of::<abi::Diagnostics>(),
         context: std::ptr::null_mut(),
         emit: Some(discard_log),
-        flush: None,
+        flush: Some(flush_logs),
     };
     assert_eq!(
         unsafe { initialize(&diagnostics, std::ptr::null_mut()) },

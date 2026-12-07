@@ -96,8 +96,12 @@ impl MusicaTextRenderer {
         if !raster_scale.is_finite() || raster_scale <= 0.0 {
             return Err("SHINKI_EMU_MUSICA_TEXT_SCALE".into());
         }
-        self.raster_scale = raster_scale;
+        self.raster_scale = (raster_scale.clamp(0.5, 4.0) * 256.0).round() / 256.0;
         Ok(())
+    }
+
+    pub(crate) fn raster_scale(&self) -> f32 {
+        self.raster_scale
     }
 
     fn frame(&mut self, regions: &mut [TextSceneLayout]) -> Result<Vec<SceneCommand>, String> {
@@ -106,6 +110,24 @@ impl MusicaTextRenderer {
             crate::ScriptEncoding::Gbk => (["Noto Sans SC", FONT_FAMILY], "zh-Hans", "Hani"),
         };
         for region in regions.iter_mut() {
+            if let Some(outline) = region.outline {
+                let constraint = &region.request.constraint;
+                let scale = f64::from(self.raster_scale);
+                let radius = f64::from(outline.radius);
+                let fits = |origin: i32, extent: f32| {
+                    let start = (f64::from(origin) - radius) * scale;
+                    let end = (f64::from(origin) + f64::from(extent) + radius) * scale;
+                    start >= f64::from(i32::MIN) && end <= f64::from(i32::MAX)
+                };
+                if !fits(region.translation.0, constraint.max_width)
+                    || !fits(
+                        region.translation.1,
+                        constraint.max_height.unwrap_or_default(),
+                    )
+                {
+                    return Err("SHINKI_EMU_MUSICA_TEXT_OUTLINE_POSITION".into());
+                }
+            }
             region.request.font_families = families.into_iter().map(str::to_owned).collect();
             if let Some(font) = &self.custom_font {
                 region.request.font_families = vec![font.family.clone()];
@@ -431,6 +453,8 @@ fn layout_request(layout_id: &str, text: &str, region: Region) -> TextSceneLayou
                 voice: None,
             }],
             constraint: LayoutConstraint {
+                rendering_preset: Default::default(),
+                raster_scale: 1.0,
                 max_width: region.width as f32,
                 max_height: Some(region.height as f32),
                 max_lines: Some(region.max_lines),
@@ -565,6 +589,7 @@ mod tests {
         ))
         .unwrap();
         let mut sequence = 0;
+        let mut outlines = std::collections::BTreeSet::new();
         let mut draw = |text: &mut MusicaTextRenderer, shadow| {
             text.shadow = shadow;
             sequence += 1;
@@ -572,10 +597,28 @@ mod tests {
                 .commands(Some(("Outline", Some("Name"))), None)
                 .unwrap();
             if sequence > 1 {
-                assert!(!commands.iter().any(|c| matches!(
-                    c,
-                    SceneCommand::UploadGlyph { .. } | SceneCommand::ReleaseResource { .. }
-                )));
+                let uploads: std::collections::BTreeSet<_> = commands
+                    .iter()
+                    .filter_map(|command| match command {
+                        SceneCommand::UploadGlyph { resource_id, .. } => Some(resource_id.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                let releases: std::collections::BTreeSet<_> = commands
+                    .iter()
+                    .filter_map(|command| match command {
+                        SceneCommand::ReleaseResource { resource_id } => Some(resource_id.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                if shadow {
+                    assert_eq!(uploads, outlines);
+                    assert!(releases.is_empty());
+                } else {
+                    assert!(uploads.is_empty());
+                    assert!(!releases.is_empty());
+                    outlines = releases;
+                }
             }
             gpu.render(&SceneFrame {
                 sequence,
@@ -812,7 +855,7 @@ mod tests {
                 radius,
                 rgba: [0, 0, 0, 192],
             });
-            assert!(text.scene.frame(&[region]).is_err());
+            assert!(text.frame(&mut [region]).is_err());
         }
         let mut region = layout_request("overflow", "Text", choice_region(0));
         region.translation = (i32::MAX, i32::MAX);
@@ -820,7 +863,7 @@ mod tests {
             radius: 2,
             rgba: [0, 0, 0, 192],
         });
-        assert!(text.scene.frame(&[region]).is_err());
+        assert!(text.frame(&mut [region]).is_err());
         assert!(
             !text
                 .commands(Some(("Outline", None)), None)

@@ -1,5 +1,6 @@
 mod configuration;
 pub use configuration::*;
+mod asset_filter;
 mod audio;
 mod movie;
 mod native_directory;

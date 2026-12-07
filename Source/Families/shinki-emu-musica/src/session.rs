@@ -604,15 +604,7 @@ impl MusicaSession {
         let voice = self
             .audio
             .voice_level()
-            .ok()
-            .and_then(|receiver| {
-                receiver
-                    .recv_timeout(std::time::Duration::from_millis(5))
-                    .ok()
-            })
-            .transpose()?
-            .map(|level| (true, level))
-            .unwrap_or((false, 0));
+            .map_or((false, 0), |level| (true, level));
         let speaker = self
             .message
             .as_ref()

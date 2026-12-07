@@ -61,7 +61,8 @@ fn native_gpu_gallery_pages_music_and_script_return_share_session_lifecycle() {
     assert_eq!(session.vm.state().system_ui.page, Page::Memories);
     session.advance(0, &[key(KeyCode::Enter)]).unwrap();
     assert_eq!(session.vm.state().system_ui.page, Page::GalleryCg);
-    let pixel = ((97 * 1280 + 65) * 4) as usize;
+    // Sample the CG away from the gallery label and its text outline.
+    let pixel = ((600 * 1280 + 1200) * 4) as usize;
     assert_eq!(
         &session.scene.pixels()[pixel..pixel + 4],
         &[220, 30, 40, 255]
