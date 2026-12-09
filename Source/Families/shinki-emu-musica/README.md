@@ -12,7 +12,7 @@ Musica 通过 C ABI v3 的 `shinki_emu_query` 提供原生核心；静态集成�
 
 从仓库根目录运行 `cargo build --locked --release -p shinki-emu-core-shinki-emu-musica` 构建独立核心。CoreKit 通过 Cargo 构建脚本从固定 vcpkg 清单安装 FFmpeg，按 triplet 和清单键在 `.work/vcpkg-installs/` 下隔离安装。Windows/Linux 使用动态库，Apple、Android 和 OHOS 使用静态库。
 
-独立核心支持 Windows x64、Linux x64、macOS x64/arm64 和 Android x64/arm64。iOS 和 OHOS 保留宿主集成入口，启用 `ffmpeg-vcpkg`。Apple 部署版本为 macOS 13、iOS 16；Android 用 API 28 静态 triplet；OHOS 使用 `OHOS_SDK_NATIVE` 指定的 DevEco native SDK。
+独立核心支持 Windows x64、Linux x64、macOS x64/arm64 和 Android x64/arm64。iOS 和 OHOS 保留宿主集成入口，启用 `video`。Apple 部署版本为 macOS 13、iOS 16；Android 用 API 28 静态 triplet；OHOS 使用 `OHOS_SDK_NATIVE` 指定的 DevEco native SDK。
 
 Android 离屏渲染使用 RoukakuEngine 的原生 Vulkan 策略，实例创建、适配器枚举与后端校验均包含 Android。动态核心在显式激活时通过 `AndroidContextV1` 绑定本库内的 CPAL/AAudio JNI 上下文；扫描与查询不初始化音频。
 
@@ -40,7 +40,7 @@ Android 离屏渲染使用 RoukakuEngine 的原生 Vulkan 策略，实例创建�
 
 原生 `@stage` 使用与 `.stage` 相同的舞台语义，保留原始源字节；其他未知 `@` 命令不据此推断。选择对允许一个末尾分隔空格，显示与分支目标共用相同解析规则。背景层按原生 Opaque 复制 RGB，即使素材 A=0 也不改写像素；前景继续沿原混合语义。
 
-影片字幕由 `ffmpeg-vcpkg` 启用真实 SDK/共享 libass 消费器。`subtitle_map` 为空时不建立轨道；非空必须指向游戏目录内 `{"version":1,"tracks":[{"clock":"movie","resource":"op.avi","ass":"subtitles/op.ass","fonts":["fonts/actual.ttf"]}]}`。只接受已有原生 movie 时钟，BGM 映射明确拒绝。ASS 为 UTF-8（可保留 BOM），字体按文件实际 family 使用，不因未使用样式或零时长事件猜补系统字体。映射、ASS 和字体字节均参与存档身份，所有资源合计有界。
+影片字幕由 `video` 启用SDK 的 rassa ASS 渲染。`subtitle_map` 为空时不建立轨道；非空必须指向游戏目录内 `{"version":1,"tracks":[{"clock":"movie","resource":"op.avi","ass":"subtitles/op.ass","fonts":["fonts/actual.ttf"]}]}`。只接受已有原生 movie 时钟，BGM 映射明确拒绝。ASS 为 UTF-8（可保留 BOM），字体按文件实际 family 使用，不因未使用样式或零时长事件猜补系统字体。映射、ASS 和字体字节均参与存档身份，所有资源合计有界。
 
 字幕时间来自 `movie.position_us`，storage 来自实际解码视频，raster/偏移来自视频 viewport；颜色使用原生 swscale 实际转换的 matrix/range 和 BGRA8 的 SDR 呈现策略，不按分辨率补猜。显式 HDR、未支持转换仍报 `SHINKI_EMU_MUSICA_SUBTITLE_COLOR`。内容变化才上传 Alpha8 mask，位置变化不重传；mask revision 与轨道 serial 避免 ID 冲突，视频双槽 ID 保证单帧不同时释放/重传同一资源。暂停不推进时钟；读档、seek、换片、跳过和结束释放旧轨道。原生 handles 始终在 session 线程创建、使用和销毁。
 

@@ -12,13 +12,13 @@ use std::{
 };
 // The provider intentionally permits one live session per process.
 static PROVIDER_SESSION: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 #[path = "tests/movie.rs"]
 mod movie;
 #[path = "tests/translation.rs"]
 mod translation;
 
-#[cfg(not(feature = "ffmpeg-vcpkg"))]
+#[cfg(not(feature = "video"))]
 #[test]
 fn movie_without_ffmpeg_is_an_explicit_feature_error() {
     let _session = PROVIDER_SESSION.lock();

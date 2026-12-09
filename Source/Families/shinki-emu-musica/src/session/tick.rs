@@ -156,7 +156,7 @@ impl MusicaSession {
                     &state,
                     self.movie_cache_directory.clone(),
                 )?);
-                #[cfg(feature = "ffmpeg-vcpkg")]
+                #[cfg(feature = "video")]
                 self.scene.begin_movie(&state.resource_uri)?;
                 Ok(false)
             }

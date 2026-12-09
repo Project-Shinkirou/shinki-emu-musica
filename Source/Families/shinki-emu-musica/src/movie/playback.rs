@@ -19,6 +19,7 @@ pub(crate) struct Movie {
     video_bytes: usize,
     position: u64,
     duration: u64,
+    decoded_end: u64,
     has_audio: bool,
     initialized: bool,
     pending: bool,
@@ -41,7 +42,7 @@ impl Movie {
         }
         let archive = archive.clone();
         let uri = state.resource_uri.clone();
-        let decoder = VideoDecoderWorker::open_file(
+        let decoder = VideoDecoderWorker::open_preferred_file(
             move |stop| {
                 let mut file = stage_movie_file(cache_directory.as_deref(), "shinki-musica-movie-")
                     .map_err(|cause| {
@@ -50,12 +51,13 @@ impl Movie {
                 archive.write_movie(&uri, &mut file, MAX_ENCODED_BYTES, stop)?;
                 Ok(file)
             },
-            FfmpegStreamLimits {
+            None,
+            VideoLimits {
                 max_encoded_bytes: MAX_ENCODED_BYTES as usize,
                 max_audio_packet_bytes: AUDIO_PACKET_BYTES,
                 ..Default::default()
             },
-            Some(FfmpegAudioOutputFormat {
+            Some(AudioOutputFormat {
                 sample_rate: 48000,
                 channels: 2,
             }),
@@ -72,6 +74,7 @@ impl Movie {
             video_bytes: 0,
             position: state.continuation_pts,
             duration: 0,
+            decoded_end: state.continuation_pts,
             has_audio: false,
             initialized: false,
             pending: true,
@@ -127,6 +130,9 @@ impl Movie {
                     for packet in packets {
                         match packet {
                             DecodedMediaPacket::Audio { packet, samples } => {
+                                self.decoded_end = self
+                                    .decoded_end
+                                    .max(packet.pts_us.saturating_add(packet.duration_us));
                                 self.audio
                                     .as_ref()
                                     .ok_or_else(|| {
@@ -138,10 +144,16 @@ impl Movie {
                                     .push(packet, samples)?;
                             }
                             DecodedMediaPacket::Video { packet, bgra8 } => {
+                                self.decoded_end = self
+                                    .decoded_end
+                                    .max(packet.pts_us.saturating_add(packet.duration_us));
                                 self.video_bytes += bgra8.len();
                                 self.frames.push_back((packet, bgra8));
                             }
                         }
+                    }
+                    if eof {
+                        self.duration = self.decoded_end;
                     }
                 }
             }
@@ -179,7 +191,10 @@ impl Movie {
                 || (self.eof && audio_drained)
             {
                 let ns = self.remainder_ns + elapsed_ns;
-                self.position = self.position.saturating_add(ns / 1000).min(self.duration);
+                self.position = self.position.saturating_add(ns / 1000);
+                if self.eof {
+                    self.position = self.position.min(self.duration);
+                }
                 self.remainder_ns = ns % 1000;
             }
         }

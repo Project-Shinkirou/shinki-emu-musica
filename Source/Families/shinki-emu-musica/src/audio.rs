@@ -30,11 +30,11 @@ mod fade;
 mod mixer;
 mod preferences;
 pub(crate) use preferences::AudioPreferences;
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 mod movie;
 use fade::FadeSnapshot;
 use mixer::Mixer;
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 pub(crate) use movie::MoviePcm;
 
 pub(crate) const FORMAT: PcmFormatSpec = PcmFormatSpec {
@@ -65,7 +65,7 @@ enum Command {
     Duration(u32, SyncSender<SessionResult<u32>>),
 }
 pub(crate) struct Audio {
-    #[cfg(feature = "ffmpeg-vcpkg")]
+    #[cfg(feature = "video")]
     movie: Arc<Mutex<Option<Arc<MoviePcm>>>>,
     commands: SyncSender<Command>,
     sink: Option<Arc<AudioSinkBox>>,
@@ -93,9 +93,9 @@ impl Audio {
         let (tx, rx) = sync_channel(COMMAND_CAPACITY);
         let (ready_tx, ready_rx) = sync_channel(1);
         let (s, c, f) = (sink.clone(), stop.clone(), failure.clone());
-        #[cfg(feature = "ffmpeg-vcpkg")]
+        #[cfg(feature = "video")]
         let movie = Arc::new(Mutex::new(None));
-        #[cfg(feature = "ffmpeg-vcpkg")]
+        #[cfg(feature = "video")]
         let movie_worker = movie.clone();
         #[cfg(not(target_env = "ohos"))]
         let wake = AudioWakeRegistration::default();
@@ -114,7 +114,7 @@ impl Audio {
                         &rx,
                         &ready_tx,
                         &worker_level,
-                        #[cfg(feature = "ffmpeg-vcpkg")]
+                        #[cfg(feature = "video")]
                         movie_worker,
                     )
                 }));
@@ -153,7 +153,7 @@ impl Audio {
             return Err(cause);
         }
         Ok(Self {
-            #[cfg(feature = "ffmpeg-vcpkg")]
+            #[cfg(feature = "video")]
             movie,
             commands: tx,
             sink,
@@ -365,7 +365,7 @@ fn run(
     commands: &Receiver<Command>,
     ready: &SyncSender<SessionResult<()>>,
     voice_level: &AtomicU32,
-    #[cfg(feature = "ffmpeg-vcpkg")] movie: Arc<Mutex<Option<Arc<MoviePcm>>>>,
+    #[cfg(feature = "video")] movie: Arc<Mutex<Option<Arc<MoviePcm>>>>,
 ) -> SessionResult<()> {
     let mut mixer = Mixer::new()?;
     let mut output = Output::open(
@@ -430,7 +430,7 @@ fn run(
                 voice_level.store(mixer.voice_level_milli(), Ordering::Release);
             }
         }
-        #[cfg(feature = "ffmpeg-vcpkg")]
+        #[cfg(feature = "video")]
         let movie_mix = if !suspended {
             let track = movie
                 .lock()
@@ -451,7 +451,7 @@ fn run(
         match next {
             Some(recycled) => {
                 samples = recycled;
-                #[cfg(feature = "ffmpeg-vcpkg")]
+                #[cfg(feature = "video")]
                 if let Some((track, position)) = movie_mix {
                     track.accept(position);
                 }

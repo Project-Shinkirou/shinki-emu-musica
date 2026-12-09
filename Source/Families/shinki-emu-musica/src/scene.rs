@@ -16,7 +16,7 @@ const MAX_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 
 mod character;
 mod gallery;
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 mod movie;
 mod particles;
 pub(crate) mod save_pages;
@@ -77,7 +77,7 @@ pub(crate) struct Scene {
     raster_width: u32,
     raster_height: u32,
     canvas: StageCanvas,
-    #[cfg(feature = "ffmpeg-vcpkg")]
+    #[cfg(feature = "video")]
     movies: movie::MovieScene,
 }
 
@@ -161,7 +161,7 @@ impl Scene {
             cpu_pixels: None,
             text,
             configured_font: None,
-            #[cfg(feature = "ffmpeg-vcpkg")]
+            #[cfg(feature = "video")]
             movies: Default::default(),
             sequence: 0,
             textures: TextureCache::new(NonZeroUsize::new(32).unwrap(), MAX_IMAGE_BYTES, 8192)
@@ -206,7 +206,7 @@ impl Scene {
         )?;
         scene.set_text_shadow(self.text_shadow());
         scene.set_configured_font(self.configured_font.clone())?;
-        #[cfg(feature = "ffmpeg-vcpkg")]
+        #[cfg(feature = "video")]
         scene.set_subtitle_catalog(self.subtitle_catalog());
         Ok(scene)
     }
@@ -545,7 +545,7 @@ impl Scene {
         self.append_text_commands(&mut commands, text_commands);
         self.submit(commands)
     }
-    #[cfg(not(feature = "ffmpeg-vcpkg"))]
+    #[cfg(not(feature = "video"))]
     pub fn render_movie(&mut self, frame: TextureFrame) -> SessionResult<()> {
         self.submit(vec![SceneCommand::Texture {
             id: "musica.movie".into(),
@@ -561,7 +561,7 @@ impl Scene {
         }])
     }
     fn submit(&mut self, mut commands: Vec<SceneCommand>) -> SessionResult<()> {
-        #[cfg(feature = "ffmpeg-vcpkg")]
+        #[cfg(feature = "video")]
         self.append_movie_mutations(&mut commands);
         let sequence = self.sequence.checked_add(1).ok_or_else(|| {
             error(

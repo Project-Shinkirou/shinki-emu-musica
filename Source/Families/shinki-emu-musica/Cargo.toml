@@ -12,7 +12,7 @@ doctest = false
 
 [features]
 default = []
-ffmpeg-vcpkg = ["shinki-emu-sdk/video-ffmpeg", "shinki-emu-sdk/subtitle"]
+video = ["shinki-emu-sdk/video", "shinki-emu-sdk/subtitle"]
 dynamic-plugin-export = ["dep:jni"]
 
 [dependencies]

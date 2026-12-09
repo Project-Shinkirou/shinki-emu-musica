@@ -11,4 +11,4 @@ name = "shinki_emu_musica"
 crate-type = ["cdylib"]
 
 [dependencies]
-shinki-emu-musica = { path = "../../Families/shinki-emu-musica", default-features = false, features = ["dynamic-plugin-export", "ffmpeg-vcpkg"] }
+shinki-emu-musica = { path = "../../Families/shinki-emu-musica", default-features = false, features = ["dynamic-plugin-export", "video"] }

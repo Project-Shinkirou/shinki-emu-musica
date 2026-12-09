@@ -25,11 +25,11 @@ use crate::{ArchiveEntryDescriptor, PazRoleScheme};
 use crate::{MUSICA_DECRYPT_DESCRIPTOR_SCHEMA, MUSICA_DECRYPT_PROVIDER_ID, MUSICA_READER_ID};
 #[cfg(test)]
 use blowfish::Blowfish;
-#[cfg(any(test, feature = "ffmpeg-vcpkg"))]
+#[cfg(any(test, feature = "video"))]
 use encoding_rs::SHIFT_JIS;
-#[cfg(any(test, feature = "ffmpeg-vcpkg"))]
+#[cfg(any(test, feature = "video"))]
 use flate2::read::ZlibDecoder;
-#[cfg(any(test, feature = "ffmpeg-vcpkg"))]
+#[cfg(any(test, feature = "video"))]
 use rc4::{KeyInit, Rc4, StreamCipher};
 use shinki_emu_musica_format::paz::{self as format, xor_byte};
 #[cfg(test)]
@@ -37,7 +37,7 @@ const FIXTURE_ARCHIVE_ROLES: [&str; 8] = ["bg", "bgm", "scr", "st", "sys", "se",
 
 type PazError = crate::CoreError;
 
-#[cfg(any(feature = "ffmpeg-vcpkg", test))]
+#[cfg(any(feature = "video", test))]
 mod movie_stream;
 
 #[derive(Debug, Clone)]

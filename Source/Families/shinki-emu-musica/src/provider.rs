@@ -620,7 +620,7 @@ impl MusicaProvider {
             encoding,
         )?;
         scene.set_configured_font(configured_font)?;
-        #[cfg(feature = "ffmpeg-vcpkg")]
+        #[cfg(feature = "video")]
         scene.set_subtitle_catalog(subtitle_catalog);
         if let Some(service) = &replacement {
             service.check_cancelled()?;

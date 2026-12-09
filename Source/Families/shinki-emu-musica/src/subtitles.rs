@@ -1,15 +1,15 @@
 use crate::CoreError;
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 use crate::resources::read_resource;
 use roukaku_core::Hash256;
 use std::{path::Path, sync::Arc};
 
 pub(crate) struct SubtitleCatalog {
     identity: Hash256,
-    #[cfg(feature = "ffmpeg-vcpkg")]
+    #[cfg(feature = "video")]
     tracks: std::collections::BTreeMap<String, Track>,
 }
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 struct Track {
     ass: Vec<u8>,
     fonts: Vec<shinki_emu_sdk::subtitle::FontData>,
@@ -23,15 +23,15 @@ impl SubtitleCatalog {
         if relative.is_empty() {
             return Ok(None);
         }
-        #[cfg(not(feature = "ffmpeg-vcpkg"))]
+        #[cfg(not(feature = "video"))]
         {
             let _ = root;
             Err(CoreError::invalid(
                 "SHINKI_EMU_MUSICA_SUBTITLE_UNAVAILABLE",
-                "movie subtitles require ffmpeg-vcpkg",
+                "movie subtitles require the video feature",
             ))
         }
-        #[cfg(feature = "ffmpeg-vcpkg")]
+        #[cfg(feature = "video")]
         {
             use serde::Deserialize;
             use shinki_emu_sdk::subtitle::FontData;
@@ -124,7 +124,7 @@ impl SubtitleCatalog {
         }
     }
 
-    #[cfg(feature = "ffmpeg-vcpkg")]
+    #[cfg(feature = "video")]
     pub(crate) fn open_movie(
         &self,
         uri: &str,
@@ -145,7 +145,7 @@ impl SubtitleCatalog {
             .transpose()
     }
 }
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 fn invalid() -> CoreError {
     CoreError::invalid(
         "SHINKI_EMU_MUSICA_SUBTITLE_MAP",
@@ -153,7 +153,7 @@ fn invalid() -> CoreError {
     )
 }
 
-#[cfg(feature = "ffmpeg-vcpkg")]
+#[cfg(feature = "video")]
 pub(crate) fn video_color(
     color: shinki_emu_sdk::video::VideoColorMetadata,
 ) -> Result<shinki_emu_sdk::subtitle::VideoColorSpace, CoreError> {
@@ -186,7 +186,7 @@ pub(crate) fn video_color(
     })
 }
 
-#[cfg(all(test, feature = "ffmpeg-vcpkg"))]
+#[cfg(all(test, feature = "video"))]
 mod tests {
     use super::*;
     use shinki_emu_sdk::video::{
