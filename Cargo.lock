@@ -4000,7 +4000,6 @@ dependencies = [
  "ttf-parser",
  "wgpu",
  "windows",
- "yeslogic-fontconfig-sys",
 ]
 
 [[package]]
