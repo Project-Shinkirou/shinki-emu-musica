@@ -157,7 +157,8 @@ impl MusicaSession {
                     self.movie_cache_directory.clone(),
                 )?);
                 #[cfg(feature = "video")]
-                self.scene.begin_movie(&state.resource_uri)?;
+                self.scene
+                    .begin_movie(&state.resource_uri, self.movie_cache_directory.as_deref())?;
                 Ok(false)
             }
             Some(MusicaVmEvent::Choice) => {

@@ -23,7 +23,11 @@ impl Scene {
     pub(crate) fn subtitle_catalog(&self) -> Option<Arc<crate::subtitles::SubtitleCatalog>> {
         self.movies.catalog.clone()
     }
-    pub(crate) fn begin_movie(&mut self, resource: &str) -> SessionResult<()> {
+    pub(crate) fn begin_movie(
+        &mut self,
+        resource: &str,
+        cache_directory: Option<&std::path::Path>,
+    ) -> SessionResult<()> {
         self.end_movie();
         self.movies.track_serial = self.movies.track_serial.checked_add(1).ok_or_else(|| {
             error(
@@ -35,7 +39,7 @@ impl Scene {
             .movies
             .catalog
             .as_ref()
-            .map(|catalog| catalog.open_movie(resource, self.movies.track_serial))
+            .map(|catalog| catalog.open_movie(resource, self.movies.track_serial, cache_directory))
             .transpose()
             .map_err(core_error)?
             .flatten();
@@ -66,6 +70,7 @@ impl Scene {
         frame: Option<TextureFrame>,
         position_us: u64,
         packet: Option<&VideoFramePacket>,
+        cache_directory: Option<&std::path::Path>,
     ) -> SessionResult<()> {
         let Some(packet) = packet else {
             return Ok(());
@@ -78,7 +83,7 @@ impl Scene {
             let resource = self.movies.resource.clone().ok_or_else(|| {
                 error("SHINKI_EMU_MUSICA_MOVIE_STATE", "movie resource is absent")
             })?;
-            self.begin_movie(&resource)?;
+            self.begin_movie(&resource, cache_directory)?;
         }
         self.movies.generation = Some(packet.generation);
         let mut commands = Vec::new();

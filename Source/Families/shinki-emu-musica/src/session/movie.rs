@@ -10,6 +10,7 @@ impl MusicaSession {
                 frame,
                 movie.position_us(),
                 movie.presented_packet(),
+                self.movie_cache_directory.as_deref(),
             )?;
             #[cfg(not(feature = "video"))]
             if let Some(frame) = frame {

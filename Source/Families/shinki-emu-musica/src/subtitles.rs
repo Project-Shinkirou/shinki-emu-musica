@@ -129,6 +129,7 @@ impl SubtitleCatalog {
         &self,
         uri: &str,
         serial: u64,
+        cache_directory: Option<&std::path::Path>,
     ) -> Result<Option<shinki_emu_sdk::AssScene>, CoreError> {
         let Some(resource) = uri.strip_prefix("musica:/mov/") else {
             return Err(invalid());
@@ -136,10 +137,11 @@ impl SubtitleCatalog {
         self.tracks
             .get(&resource.to_ascii_lowercase())
             .map(|track| {
-                shinki_emu_sdk::AssScene::new(
+                shinki_emu_sdk::AssScene::with_cache_directory(
                     format!("musica.ass.{serial}"),
                     &track.ass,
                     &track.fonts,
+                    cache_directory,
                 )
             })
             .transpose()

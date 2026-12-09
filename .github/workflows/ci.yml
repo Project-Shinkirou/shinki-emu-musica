@@ -85,7 +85,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       MODE: ${{ matrix.mode }}
-      COREKIT_REV: 0a27885363ec6d1965043abe14e1e5f12640d445
+      COREKIT_REV: da72df2d274636d397b07bba3c65cbd95967b419
       CORE_REPO: https://github.com/${{ github.repository }}
       PLUGIN_ID: shinki.emu.musica
       PRODUCER: shinki-emu-musica
@@ -116,6 +116,8 @@ jobs:
           path: CoreKit
           lfs: true
           persist-credentials: false
+      - name: Install the current stable Rust toolchain
+        run: rustup update stable --no-self-update
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065b # v5.6.0
         with:
           python-version: '3.11'
@@ -254,9 +256,9 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@0a27885363ec6d1965043abe14e1e5f12640d445
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@da72df2d274636d397b07bba3c65cbd95967b419
     with:
-      corekit-rev: 0a27885363ec6d1965043abe14e1e5f12640d445
+      corekit-rev: da72df2d274636d397b07bba3c65cbd95967b419
       plugin-id: shinki.emu.musica
       targets: ${{ needs.plan.outputs.targets }}
       artifact-pattern: standalone-shinki.emu.musica-*
