@@ -85,7 +85,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       MODE: ${{ matrix.mode }}
-      COREKIT_REV: f660c199dec54eef3e1e45b1baf1d1ea9aa91874
+      COREKIT_REV: 30900d2a4a6192d43e5edb19bb1c2f185e253514
       CORE_REPO: https://github.com/${{ github.repository }}
       PLUGIN_ID: shinki.emu.musica
       PRODUCER: shinki-emu-musica
@@ -256,9 +256,9 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@f660c199dec54eef3e1e45b1baf1d1ea9aa91874
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@30900d2a4a6192d43e5edb19bb1c2f185e253514
     with:
-      corekit-rev: f660c199dec54eef3e1e45b1baf1d1ea9aa91874
+      corekit-rev: 30900d2a4a6192d43e5edb19bb1c2f185e253514
       plugin-id: shinki.emu.musica
       targets: ${{ needs.plan.outputs.targets }}
       artifact-pattern: standalone-shinki.emu.musica-*
