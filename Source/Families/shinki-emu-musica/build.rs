@@ -11,7 +11,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .join("../../..")
             .canonicalize()?;
     let mut manifest = CoreBuildManifest::new("shinki.emu.musica", "rust-cdylib")?;
-    for file in ["LICENSE-GPL-3.0", "LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md"] {
+    for file in [
+        "LICENSE-GPL-3.0",
+        "LICENSE-MIT",
+        "LICENSE-APACHE",
+        "THIRD_PARTY_NOTICES.md",
+    ] {
         manifest.licenses.push(BuildAsset {
             source: root.join(file),
             dest: format!("licenses/shinki.emu.musica/{file}"),
