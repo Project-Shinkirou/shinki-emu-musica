@@ -52,12 +52,7 @@ windows = { version = "0.62.2", default-features = false }
 windows-sys = "0.61.2"
 
 [patch.crates-io]
-ffmpeg-sys-next = { git = "https://github.com/Project-Shinkirou/rust-ffmpeg-sys", rev = "4d990f745d3605142240cb897063af12e20f7c2d" }
-
-# Unify the pinned FFmpeg fork's legacy dependency source with CoreKit.
-[patch."https://github.com/Project-Shinkirou/ShinkiEMU"]
-shinki-emu-build = { path = "../CoreKit/Source/Tools/shinki-emu-build" }
-shinki-emu-ffmpeg = { path = "../CoreKit/Source/Native/shinki-emu-ffmpeg" }
+ffmpeg-sys-next = { git = "https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit", rev = "9b95cce0a362d1167d360395fa3c23b1a1a9ca63" }
 
 [patch."https://github.com/Project-Shinkirou/RoukakuEngine"]
 roukaku-libass = { path = "../CoreKit/Source/Native/roukaku-libass" }

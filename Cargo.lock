@@ -943,15 +943,14 @@ dependencies = [
 [[package]]
 name = "ffmpeg-sys-next"
 version = "9.0.1"
-source = "git+https://github.com/Project-Shinkirou/rust-ffmpeg-sys?rev=4d990f745d3605142240cb897063af12e20f7c2d#4d990f745d3605142240cb897063af12e20f7c2d"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=9b95cce0a362d1167d360395fa3c23b1a1a9ca63#9b95cce0a362d1167d360395fa3c23b1a1a9ca63"
 dependencies = [
  "bindgen",
  "cc",
  "libc",
  "num_cpus",
  "pkg-config",
- "shinki-emu-build",
- "shinki-emu-ffmpeg",
+ "shinki-emu-build 0.1.0 (git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=9b95cce0a362d1167d360395fa3c23b1a1a9ca63)",
  "vcpkg",
 ]
 
@@ -2978,7 +2977,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "pkg-config",
- "shinki-emu-build",
+ "shinki-emu-build 0.1.0",
  "vcpkg",
 ]
 
@@ -3582,18 +3581,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "shinki-emu-build"
+version = "0.1.0"
+source = "git+https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit?rev=9b95cce0a362d1167d360395fa3c23b1a1a9ca63#9b95cce0a362d1167d360395fa3c23b1a1a9ca63"
+dependencies = [
+ "anyhow",
+ "cc",
+ "dunce",
+ "flate2",
+ "hex",
+ "object 0.40.0",
+ "pkg-config",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "toml",
+ "zip",
+]
+
+[[package]]
 name = "shinki-emu-core-shinki-emu-musica"
 version = "0.1.0"
 dependencies = [
  "shinki-emu-musica",
-]
-
-[[package]]
-name = "shinki-emu-ffmpeg"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "shinki-emu-build",
 ]
 
 [[package]]
@@ -3625,7 +3638,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "shinki-emu-abi",
- "shinki-emu-build",
+ "shinki-emu-build 0.1.0",
  "shinki-emu-musica-format",
  "shinki-emu-musica-keys",
  "shinki-emu-sdk",
