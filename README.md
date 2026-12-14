@@ -97,4 +97,8 @@ cargo build --locked --release --lib -p shinki-emu-core-shinki-emu-musica \
 
 Use that JSON log with the same CoreKit resolver, staging tool, and verifier as CI, passing `--target aarch64-unknown-linux-ohos --mode signed-input`. The OpenHarmony host composes the library as `libshinki_emu_core_musica.so`. The iOS and OpenHarmony inputs are for host composition; the host handles bundle signing.
 
-The [developer CLI](Source/Programs/shinki-emu-musica-cli/README.md) inspects local PAZ/SC data and converts user-provided profiles. No games, keys, or private saves are included. Source code is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE); see [third-party notices](THIRD_PARTY_NOTICES.md).
+The [developer CLI](Source/Programs/shinki-emu-musica-cli/README.md) inspects local PAZ/SC data and converts user-provided profiles. No games, keys, or private saves are included. See [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Licensing
+
+This core as a whole is [GPL-3.0-only](LICENSE-GPL-3.0). Earlier grants remain valid for the code they cover. Retain the original [MIT](LICENSE-MIT) and [Apache](LICENSE-APACHE) notices. Third-party code and assets keep their own licenses.
