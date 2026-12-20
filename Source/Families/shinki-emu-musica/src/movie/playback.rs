@@ -41,7 +41,7 @@ impl Movie {
         }
         let archive = archive.clone();
         let uri = state.resource_uri.clone();
-        let decoder = VideoDecoderWorker::open_file(
+        let decoder = VideoDecoderWorker::open_preferred_file(
             move |stop| {
                 let mut file = stage_movie_file(cache_directory.as_deref(), "shinki-musica-movie-")
                     .map_err(|cause| {
@@ -50,12 +50,13 @@ impl Movie {
                 archive.write_movie(&uri, &mut file, MAX_ENCODED_BYTES, stop)?;
                 Ok(file)
             },
-            FfmpegStreamLimits {
+            None,
+            VideoLimits {
                 max_encoded_bytes: MAX_ENCODED_BYTES as usize,
                 max_audio_packet_bytes: AUDIO_PACKET_BYTES,
                 ..Default::default()
             },
-            Some(FfmpegAudioOutputFormat {
+            Some(AudioOutputFormat {
                 sample_rate: 48000,
                 channels: 2,
             }),

@@ -139,7 +139,7 @@ fn config_path_picker_uses_the_private_profile_parser_without_opening_a_session(
 }
 
 #[test]
-fn descriptor_declares_v3_presentation_and_render_extent() {
+fn descriptor_declares_v4_presentation_and_render_extent() {
     let descriptor = config::descriptor();
     unsafe { descriptor.validate() }.unwrap();
     let fields = unsafe {

@@ -12,7 +12,8 @@ doctest = false
 
 [features]
 default = []
-ffmpeg-vcpkg = ["shinki-emu-sdk/video-ffmpeg", "shinki-emu-sdk/subtitle"]
+# Retain the producer feature name for existing build recipes. CoreKit selects the decoder.
+ffmpeg-vcpkg = ["shinki-emu-sdk/video", "shinki-emu-sdk/subtitle"]
 dynamic-plugin-export = ["dep:jni"]
 
 [dependencies]
