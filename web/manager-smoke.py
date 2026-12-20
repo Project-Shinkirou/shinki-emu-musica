@@ -36,7 +36,7 @@ def main():
         def confirm_local(dialog):
             if (
                 dialog.type == "confirm"
-                and "shinki.emu.musica.host" in dialog.message
+                and "shinki.emu.musica" in dialog.message
                 and url.netloc in dialog.message
             ):
                 dialog.accept()

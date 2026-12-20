@@ -1,8 +1,8 @@
 {
-  "plugin_id": "shinki.emu.musica.host",
-  "family_id": "musica.host",
+  "plugin_id": "shinki.emu.musica",
+  "family_id": "musica",
   "display_name": "Musica synthetic host probe",
-  "version": "0.1.0-web.1",
+  "version": "0.0.0-host.1",
   "prebuilt": "out",
   "license": "MIT OR Apache-2.0",
   "licenses": [

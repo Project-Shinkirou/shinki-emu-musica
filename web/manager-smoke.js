@@ -1,7 +1,8 @@
 async encoded => {
   const {local} = await import('./catalog.js')
   const {state} = await import('./storage.js')
-  const plugin = 'shinki.emu.musica.host'
+  const plugin = 'shinki.emu.musica'
+
   await window.shinki('refresh')
   await window.shinki('install', JSON.stringify([plugin, local]))
   const core = new Map(await state('cores-v4-layout1')).get(plugin)

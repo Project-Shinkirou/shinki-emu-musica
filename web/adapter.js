@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// All engine code runs in this Worker. Use FileReaderSync for immutable files;
-// only the game's writable save area is materialized in MEMFS.
+// Mount only the synthetic scene and delegate range reads to the Worker.
+
 export function open(module, query, host) {
   const m = module.instance(), fs = m.FS
   if (m.activeSession) throw Error('Session already open')
-  // Keep selected files and writable overlays scoped to one session, even
+  // Keep the selected file scoped to one session, even
   // when a host reuses the same Emscripten instance after a failed open.
   fs.mkdirTree('/game')
   fs.mount(fs.filesystems.MEMFS, {}, '/game')
