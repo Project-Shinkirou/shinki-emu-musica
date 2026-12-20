@@ -3,6 +3,13 @@ async encoded => {
   const {state} = await import('./storage.js')
   const plugin = 'shinki.emu.musica'
 
+  if (new Map(await state('cores-v4-layout1') ?? []).has(plugin))
+    throw Error('Refusing to replace an installed Musica core')
+  const feed = await (await import('./catalog.js')).latest({url: local})
+  if (feed.length !== 1 || feed[0].plugin_id !== plugin ||
+      feed[0].version !== '0.0.0-host.1' ||
+      !feed[0].runtime.display_name.startsWith('[TEST ONLY]'))
+    throw Error('Expected isolated Musica prototype feed')
   await window.shinki('refresh')
   await window.shinki('install', JSON.stringify([plugin, local]))
   const core = new Map(await state('cores-v4-layout1')).get(plugin)
