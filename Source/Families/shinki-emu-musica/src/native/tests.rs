@@ -155,12 +155,12 @@ fn descriptor_declares_v4_presentation_and_render_extent() {
     let extent = |width, height| abi::Extent { width, height };
     for accepted in [extent(0, 0), extent(320, 180), extent(16384, 16384)] {
         render
-            .validate_request(descriptor.capabilities, accepted)
+            .validate_request(unsafe { descriptor.supports(abi::CAP_RENDER_EXTENT, 1) }.unwrap(), accepted)
             .unwrap();
     }
     for rejected in [extent(319, 180), extent(320, 179), extent(16385, 720)] {
         assert_eq!(
-            render.validate_request(descriptor.capabilities, rejected),
+            render.validate_request(unsafe { descriptor.supports(abi::CAP_RENDER_EXTENT, 1) }.unwrap(), rejected),
             Err(abi::INVALID_ARGUMENT)
         );
     }

@@ -59,13 +59,7 @@ const RENDER: abi::RenderExtentSupport = abi::RenderExtentSupport {
     flags: 0,
     reserved: 0,
 };
-const CAPABILITIES: u64 = abi::CAP_CPU_SURFACE
-    | abi::CAP_TEXT_HOOK
-    | abi::CAP_ASYNC_TEXT
-    | abi::CAP_RENDER_EXTENT
-    | abi::CAP_NATIVE_EMBEDDED_TEXT
-    | abi::CAP_NATIVE_NAME_RESOURCES
-    | abi::CAP_AUTHORED_GALLERY_CLIP;
+const CAPABILITIES: abi::BehaviorQuery = abi::behaviors!(abi::CAP_CPU_SURFACE => 1, abi::CAP_TEXT_HOOK => 1, abi::CAP_ASYNC_TEXT => 1, abi::CAP_RENDER_EXTENT => 1, abi::CAP_NATIVE_EMBEDDED_TEXT => 1, abi::CAP_NATIVE_NAME_RESOURCES => 1, abi::CAP_AUTHORED_GALLERY_CLIP => 1);
 static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
     let source = crate::provider::musica_fields();
     let mut all_choices = Vec::new();
@@ -125,7 +119,7 @@ static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
             version: bytes(
                 option_env!("SHINKI_EMU_PRODUCT_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")),
             ),
-            capabilities: CAPABILITIES,
+            behavior: Some(CAPABILITIES),
             formats: formats.as_ptr(),
             format_count: formats.len(),
             configuration: fields.as_ptr(),
@@ -145,7 +139,7 @@ pub(super) fn descriptor() -> abi::Descriptor {
 }
 pub(super) fn render_extent(request: &abi::OpenRequest) -> Result<abi::Extent, Failure> {
     RENDER
-        .validate_request(CAPABILITIES, request.render_extent)
+        .validate_request(true, request.render_extent)
         .map_err(|status| {
             Failure::new(
                 status,
