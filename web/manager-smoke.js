@@ -3,7 +3,7 @@ async encoded => {
   const {state} = await import('./storage.js')
   const plugin = 'shinki.emu.musica'
 
-  if (new Map(await state('cores-v4-layout1') ?? []).has(plugin))
+  if (new Map(await state('cores-v4-layout2') ?? []).has(plugin))
     throw Error('Refusing to replace an installed Musica core')
   const feed = await (await import('./catalog.js')).latest({url: local})
   if (feed.length !== 1 || feed[0].plugin_id !== plugin ||
@@ -12,7 +12,7 @@ async encoded => {
     throw Error('Expected isolated Musica prototype feed')
   await window.shinki('refresh')
   await window.shinki('install', JSON.stringify([plugin, local]))
-  const core = new Map(await state('cores-v4-layout1')).get(plugin)
+  const core = new Map(await state('cores-v4-layout2')).get(plugin)
   if (!core || core.source !== local) throw Error('Local ZIP installation failed')
   const paths = Object.keys(encoded)
   const bytes = paths.map(path => Uint8Array.from(atob(encoded[path]), x => x.charCodeAt(0)))
@@ -80,7 +80,7 @@ async encoded => {
       const pointer = () => new DataView(runtime.HEAPU8.buffer).getUint32(slot, true)
       if (query(4, slot) !== 0 || !pointer() ||
           new DataView(runtime.HEAPU8.buffer).getUint32(pointer() + 4, true) !== 4 ||
-          new DataView(runtime.HEAPU8.buffer).getBigUint64(pointer() + 8, true) !== 0x53484b4900040001n)
+          new DataView(runtime.HEAPU8.buffer).getBigUint64(pointer() + 8, true) !== 0x53484b4900040002n)
         throw Error('ABI v4 query failed')
       if (query(3, slot) !== 1 || pointer()) throw Error('Unexpected ABI v3 acceptance')
     } finally {

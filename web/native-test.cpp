@@ -3,6 +3,9 @@
 int main() {
   const ShinkiEmuCoreApi *api{};
   assert(shinki_emu_query(4, &api) == 0);
+  ShinkiEmuDescriptor desc{};
+  assert(api->layout == ShinkiEmuCORE_LAYOUT && !api->describe(&desc, nullptr));
+  assert(!desc.behavior(bytes("shinki.emu.cpu_surface"), 1));
   ShinkiEmuOpenRequest req{};
   ShinkiEmuOpenResult result{};
   for (unsigned run = 1; run <= 2; run++) {
@@ -25,6 +28,10 @@ int main() {
     float pcm[26]{};
     assert(!shinki_musica_pcm(s, pcm, 13) && pcm[24] == 0.125f &&
            pcm[25] == -0.125f);
+    ShinkiEmuSessionState status{};
+    assert(!api->state(s, &status, nullptr) && status.state == ShinkiEmuSESSION_RUNNING);
+    api->cancel(s);
+    assert(!api->state(s, &status, nullptr) && status.state == ShinkiEmuSESSION_FINISHED);
     assert(!api->close(s, nullptr));
     assert(shinki_musica_pcm(s, pcm, 13));
   }

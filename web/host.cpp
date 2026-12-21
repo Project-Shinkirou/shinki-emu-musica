@@ -1,3 +1,5 @@
+
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <shinki_emu.h>
@@ -21,6 +23,31 @@ struct Scene {
 };
 Scene scene;
 bool active;
+std::atomic<bool> cancelled{false};
+
+ShinkiEmuBytes bytes(const char *s) {
+  return {reinterpret_cast<const uint8_t *>(s), strlen(s)};
+}
+int describe(ShinkiEmuDescriptor *out, ShinkiEmuError *) {
+  if (!out) return ShinkiEmuINVALID_ARGUMENT;
+  static const auto format = bytes("raw");
+  *out = {{sizeof(*out), ShinkiEmuABI_VERSION}, bytes("musica"),
+          bytes("shinki.emu.musica"), bytes("0.0.0-host.1"),
+          shinki_cpu_behavior, &format, 1, nullptr, 0,
+          bytes("[TEST ONLY] Musica synthetic host prototype"), bytes("Musica"), {}};
+  return ShinkiEmuOK;
+}
+void cancel(void *s) {
+  if (s == &scene) cancelled.store(true);
+}
+int state(void *s, ShinkiEmuSessionState *out, ShinkiEmuError *) {
+  if (!active || s != &scene || !out) return ShinkiEmuINVALID_ARGUMENT;
+  *out = {};
+  out->state = cancelled.load() ? ShinkiEmuSESSION_FINISHED :
+               scene.paused ? ShinkiEmuSESSION_PAUSED : ShinkiEmuSESSION_RUNNING;
+  out->context_epoch = out->output_epoch = 1;
+  return ShinkiEmuOK;
+}
 
 int start(const ShinkiEmuOpenRequest *req, ShinkiEmuOpenResult *out,
           ShinkiEmuError *) {
@@ -43,6 +70,7 @@ int start(const ShinkiEmuOpenRequest *req, ShinkiEmuOpenResult *out,
   scene.cursor = 0;
   scene.paused = scene.pending = false;
   *out = {&scene, 1, 1, surface};
+  cancelled.store(false);
   active = true;
   return 0;
 }
@@ -62,7 +90,7 @@ int input(void *, const ShinkiEmuInputEvent *events, size_t count,
 int advance(void *, uint64_t, ShinkiEmuFrameIdentity *id, ShinkiEmuError *) {
   if (!id)
     return ShinkiEmuINVALID_ARGUMENT;
-  if (scene.pending && !scene.paused) {
+  if (!cancelled.load() && scene.pending && !scene.paused) {
     scene.id.generation = 2;
     scene.pending = false;
   }
@@ -122,8 +150,8 @@ extern "C" int shinki_musica_pcm(void *session, float *dst, unsigned frames) {
     return ShinkiEmuINVALID_ARGUMENT;
   for (unsigned i = 0; i < frames; ++i) {
     for (auto sample : scene.pcm[scene.cursor])
-      *dst++ = scene.paused ? 0.f : sample / 32768.f;
-    if (!scene.paused)
+      *dst++ = (cancelled.load() || scene.paused) ? 0.f : sample / 32768.f;
+    if (!cancelled.load() && !scene.paused)
       scene.cursor = (scene.cursor + 1) % 480;
   }
   return 0;
@@ -132,13 +160,13 @@ extern "C" int shinki_emu_query(uint32_t version,
                                 const ShinkiEmuCoreApi **out) {
   static const ShinkiEmuCoreApi api{{sizeof(api), ShinkiEmuABI_VERSION},
                                     ShinkiEmuCORE_LAYOUT,
-                                    nullptr,
+                                    describe,
                                     start,
                                     input,
-                                    nullptr,
-                                    nullptr,
+                                    state,
+                                    cancel,
                                     closeSession,
-                                    extension};
+                                    shinki_extensions_v1<extension>};
   if (!out)
     return ShinkiEmuINVALID_ARGUMENT;
   *out = version == ShinkiEmuABI_VERSION ? &api : nullptr;
