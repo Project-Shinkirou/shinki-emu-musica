@@ -1,5 +1,6 @@
 mod backlog;
 mod config;
+pub(crate) mod driver;
 mod gallery;
 mod lifecycle;
 mod native;

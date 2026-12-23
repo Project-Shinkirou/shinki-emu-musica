@@ -1,5 +1,6 @@
 //! C ownership boundary. The native worker owns the existing Musica session;
 //! polling and input submission never execute the VM on the platform thread.
+use crate::session::driver::Published;
 use shinki_emu_abi as abi;
 use shinki_emu_sdk::gpu_scene::GpuSceneHost;
 use shinki_emu_sdk::runtime::{KeyCode, KeyModifiers, KeyState, RuntimeEvent};
@@ -173,11 +174,6 @@ unsafe extern "C" fn probe(
         };
         Ok(())
     })
-}
-struct Published {
-    pixels: Arc<[u8]>,
-    generation: u64,
-    timestamp_ns: u64,
 }
 struct CpuFrames {
     latest: Mutex<Published>,
