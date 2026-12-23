@@ -102,15 +102,17 @@ impl Local {
         let elapsed = self.clock.elapsed(now);
         // One bounded turn. A queued input already advances the VM, so never
         // advance a second time for the same browser timestamp.
-        let command = self.commands.try_recv().ok();
-        self.scheduler.step(
-            session,
-            shared,
-            command,
-            elapsed,
-            || now,
-            || self.clock.reset(),
-        )?;
+        if !session.poll_storage()? {
+            let command = self.commands.try_recv().ok();
+            self.scheduler.step(
+                session,
+                shared,
+                command,
+                elapsed,
+                || now,
+                || self.clock.reset(),
+            )?;
+        }
         if self.scheduler.driver.failed() {
             return Err(Failure::new(
                 abi::INVALID_STATE,

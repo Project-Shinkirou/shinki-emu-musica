@@ -1,4 +1,4 @@
-//! Read-only, opt-in authored script sessions. Only explicitly granted loose
+//! Test-only, opt-in authored script sessions. Only explicitly granted loose
 //! files are indexed. Never resolve a script URI as a native filesystem path.
 use super::{portable::Services, start::Prepared};
 use crate::{
@@ -138,7 +138,7 @@ pub(crate) fn prepare(files: Services) -> SessionResult<Prepared> {
         raster_width: 1280,
         raster_height: 720,
         primary_encoding,
-        native: Default::default(),
+        native: SessionFiles::open(files)?,
         cache_directory: None,
     })
 }
@@ -153,62 +153,5 @@ pub(crate) fn readonly() -> SessionError {
         "plain session has no persistent save directory",
     )
 }
-/// Read progress is session-local. No persistent write is acknowledged.
-#[derive(Default)]
-pub(crate) struct SessionFiles {
-    flags: BTreeMap<String, ReadBitmap>,
-}
-impl SessionFiles {
-    pub fn quick_cursor(&self) -> u32 {
-        0
-    }
-    pub fn auto_cursor(&self) -> u32 {
-        0
-    }
-    pub fn auto_save_cycle(&self) -> u64 {
-        0
-    }
-    pub fn auto_save_backlog_limit(&self) -> usize {
-        0
-    }
-    pub fn edition(&self) -> Option<EdenEdition> {
-        None
-    }
-    pub fn has_viewed_cg(&self, _: &str) -> bool {
-        false
-    }
-    pub fn read_flags(&self, stem: &str) -> SessionResult<Option<ReadBitmap>> {
-        Ok(self.flags.get(stem).copied())
-    }
-    pub fn store_read_flags(&mut self, stem: &str, bits: &ReadBitmap) -> SessionResult<()> {
-        self.flags.insert(stem.into(), *bits);
-        Ok(())
-    }
-    pub fn store_globals(&mut self, _: &BTreeMap<String, i64>) -> SessionResult<()> {
-        Err(readonly())
-    }
-    pub fn record_cg(&mut self, _: &str) -> SessionResult<()> {
-        Err(readonly())
-    }
-    pub fn uses_slot_banks(&self) -> SessionResult<bool> {
-        Err(readonly())
-    }
-    pub fn store_auto_cursor(&mut self, _: u32) -> SessionResult<()> {
-        Err(readonly())
-    }
-    pub fn store_quick_cursor(&mut self, _: u32) -> SessionResult<()> {
-        Err(readonly())
-    }
-    pub fn store_configuration(&mut self, _: &crate::MusicaConfigState) -> SessionResult<()> {
-        Err(readonly())
-    }
-    pub fn card(&self, _: u32) -> SessionResult<Option<crate::storage::SaveCard>> {
-        Err(readonly())
-    }
-    pub fn save_edition(&self) -> SessionResult<(EdenEdition, EdenSaveEncoding, u32)> {
-        Err(readonly())
-    }
-    pub fn write_slot(&self, _: u32, _: &EdenSave, _: &[u8]) -> SessionResult<()> {
-        Err(readonly())
-    }
-}
+mod slots;
+pub(crate) use slots::SessionFiles;

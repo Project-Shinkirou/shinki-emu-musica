@@ -37,3 +37,24 @@ video, native profiles, package installation or release feed is covered.
 Link the resulting static archive with CoreKit session.cpp following the
 browser SDK README. Open with audio enabled and 48 kHz playback receipts.
 The test-only grant does not provision a native save directory.
+
+With Python Playwright and Chrome installed, run this from the repository root.
+Pass the candidate Manager loader as the final positional argument. Repeat
+with --opfs for the second storage backend.
+
+    python Source/Families/shinki-emu-musica/examples/plain_browser.py ../CoreKit/Source/SDK/shinki-emu-browser target/wasm32-unknown-emscripten/debug/libshinki_emu_musica.a PATH_TO_MANAGER/core-loader.js
+
+The test launches a fresh Chrome profile, serves only a temporary directory
+on loopback, and uses the Manager loader plus the CoreKit portable adapter.
+It authors its own Shift-JIS-compatible script and 48 kHz sine wave. The
+Worker drains PCM and acknowledges cumulative frames in the test. It does
+not exercise an audio device, the Manager installation UI or a real game.
+
+The fixture owns only save/trail/. It selects the Japanese slot codec,
+automatic slot 0 and quick slots 1 through 9. Each file has its own commit
+point. The session polls FileCommitV1 once per turn while a receipt is due,
+then submits the next file only after OK. A failed PNG blocks the SAV.
+An accepted SAV may outlive a failed cursor update. Closing before dispatch
+cancels the pending request. Without the service, autosaves are disabled and
+manual writes fail. Read flags remain session-local. Gallery, configuration,
+global variables and save cards have no persistent browser backend.

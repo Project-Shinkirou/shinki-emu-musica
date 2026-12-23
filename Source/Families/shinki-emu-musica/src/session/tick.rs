@@ -132,12 +132,12 @@ impl MusicaSession {
             }
         }
         let event = self.vm.step(tick).map_err(vm_error)?;
-        // Plain browser fixtures have no persistent directory. Drain the VM
-        // request without reporting a completed save or advancing any cursor.
-        #[cfg(target_os = "emscripten")]
-        let _ = self.vm.take_native_autosave();
-        #[cfg(not(target_os = "emscripten"))]
         if let Some(checkpoint) = self.vm.take_native_autosave() {
+            #[cfg(target_os = "emscripten")]
+            if self.native.writable() {
+                self.auto_save(checkpoint)?;
+            }
+            #[cfg(not(target_os = "emscripten"))]
             self.auto_save(checkpoint)?;
         }
         let event = self.semantic_event(event)?;

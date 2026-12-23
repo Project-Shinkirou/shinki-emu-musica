@@ -14,6 +14,7 @@ fn check(status: Status) -> Result<()> {
 
 pub(crate) struct Services {
     tree: FileTreeV1,
+    pub(crate) commit: Option<abi::FileCommitV1>,
     pub(crate) audio: Option<Pcm>,
 }
 impl Services {
@@ -23,7 +24,12 @@ impl Services {
     pub(crate) unsafe fn open(req: *const abi::OpenRequest) -> Result<Self> {
         let tree = unsafe { FileTreeV1::from_request(req) }?.ok_or(abi::UNSUPPORTED)?;
         let audio = unsafe { AudioOutputV1::from_request(req) }?.map(Pcm::new);
-        Ok(Self { tree, audio })
+        let commit = unsafe { abi::FileCommitV1::from_request(req) }?;
+        Ok(Self {
+            tree,
+            audio,
+            commit,
+        })
     }
 
     /// One host call. The caller schedules another turn on a short read.
