@@ -2,10 +2,14 @@ mod backlog;
 mod config;
 pub(crate) mod driver;
 mod gallery;
+pub(crate) mod lease;
 mod lifecycle;
 mod native;
+#[cfg(any(test, target_os = "emscripten"))]
+pub(crate) mod portable;
 mod tick;
 pub(crate) mod types;
+use lease::SessionLease;
 use lifecycle::vm_error;
 mod message;
 mod movie;
@@ -15,7 +19,6 @@ mod title;
 use crate::{
     MusicaMountedVfs, MusicaVm, MusicaVmEvent, MusicaWaitState,
     audio::Audio,
-    provider::SessionLease,
     scene::{Scene, error},
 };
 use shinki_emu_sdk::runtime::*;

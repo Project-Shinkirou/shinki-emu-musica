@@ -26,6 +26,7 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
+pub(crate) mod block;
 mod fade;
 mod mixer;
 mod preferences;
@@ -357,6 +358,43 @@ impl Output {
         }
     }
 }
+/// One caller-owned mixer. Native output keeps its device thread and
+/// recycled buffers. Cooperative output must yield on host backpressure.
+struct Playback {
+    mixer: Mixer,
+    suspended: bool,
+}
+impl Playback {
+    fn new() -> SessionResult<Self> {
+        Ok(Self {
+            mixer: Mixer::new()?,
+            suspended: false,
+        })
+    }
+
+    fn native_block(
+        &mut self,
+        clock: &mut block::MixClock,
+        samples: &mut [f32],
+        level: &AtomicU32,
+    ) {
+        if clock.render(samples, self.suspended, |dst| self.mixer.render(dst)) {
+            level.store(self.mixer.voice_level_milli(), Ordering::Release);
+        }
+    }
+
+    #[cfg(target_os = "emscripten")]
+    fn portable_block(
+        &mut self,
+        pcm: &mut crate::session::portable::Pcm,
+        level: &AtomicU32,
+    ) -> Result<shinki_emu_abi::AudioProgressV1, shinki_emu_abi::Status> {
+        if !self.suspended && pcm.pump(|dst| self.mixer.render(dst))? {
+            level.store(self.mixer.voice_level_milli(), Ordering::Release);
+        }
+        pcm.progress()
+    }
+}
 fn run(
     archive: Arc<MusicaMountedVfs>,
     sink: Option<Arc<AudioSinkBox>>,
@@ -367,16 +405,15 @@ fn run(
     voice_level: &AtomicU32,
     #[cfg(feature = "ffmpeg-vcpkg")] movie: Arc<Mutex<Option<Arc<MoviePcm>>>>,
 ) -> SessionResult<()> {
-    let mut mixer = Mixer::new()?;
+    let mut playback = Playback::new()?;
     let mut output = Output::open(
         sink,
         #[cfg(not(target_env = "ohos"))]
         wake,
     )?;
     let _ = ready.send(Ok(()));
-    let mut samples = vec![0.0; 512 * 2];
-    let mut suspended = false;
-    let mut blocks = 0;
+    let mut samples = vec![0.0; block::SAMPLES];
+    let mut blocks = block::MixClock::default();
     'running: while !stop.load(Ordering::Acquire) {
         for command in commands.try_iter().take(COMMAND_CAPACITY) {
             if stop.load(Ordering::Acquire) {
@@ -388,17 +425,17 @@ fn run(
                         if stop.load(Ordering::Acquire) {
                             break 'running;
                         }
-                        if mixer.apply(command, &archive, &stop)?.is_none() {
+                        if playback.mixer.apply(command, &archive, &stop)?.is_none() {
                             break 'running;
                         }
                     }
                 }
                 #[cfg(test)]
                 Command::Snapshot(reply) => {
-                    let _ = reply.send(Ok(mixer.snapshot()));
+                    let _ = reply.send(Ok(playback.mixer.snapshot()));
                 }
                 Command::Restore(snapshot, reply) => {
-                    match mixer.restore(snapshot, &archive, &stop) {
+                    match playback.mixer.restore(snapshot, &archive, &stop) {
                         Ok(Some(())) => {
                             let _ = reply.send(Ok(()));
                         }
@@ -412,26 +449,18 @@ fn run(
                         }
                     }
                 }
-                Command::Suspend(value) => suspended = value,
-                Command::Preferences(value) => mixer.set_preferences(value)?,
+                Command::Suspend(value) => playback.suspended = value,
+                Command::Preferences(value) => playback.mixer.set_preferences(value)?,
                 Command::Duration(stream, reply) => {
-                    let result = mixer.duration_ms(stream);
+                    let result = playback.mixer.duration_ms(stream);
                     let _ = reply.send(result.clone());
                     result?;
                 }
             }
         }
-        samples.fill(0.0);
-        if !suspended {
-            mixer.render(&mut samples);
-            // Three 512-frame blocks approximate the meter's 30 ms window.
-            blocks = (blocks + 1) % 3;
-            if blocks == 0 {
-                voice_level.store(mixer.voice_level_milli(), Ordering::Release);
-            }
-        }
+        playback.native_block(&mut blocks, &mut samples, voice_level);
         #[cfg(feature = "ffmpeg-vcpkg")]
-        let movie_mix = if !suspended {
+        let movie_mix = if !playback.suspended {
             let track = movie
                 .lock()
                 .map_err(|_| {

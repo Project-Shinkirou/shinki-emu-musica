@@ -1,3 +1,4 @@
+pub(crate) use crate::session::lease::SessionLease;
 use crate::session::types::{OpenRequest, OpenResponse};
 use crate::{
     MusicaVm, ScriptEncoding,
@@ -11,31 +12,8 @@ use shinki_emu_sdk::gpu_scene::{GpuSceneHost, SceneOutput, SceneRequirements};
 use shinki_emu_sdk::runtime::*;
 use std::{
     path::{Component, Path},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Arc,
 };
-static ACTIVE: AtomicBool = AtomicBool::new(false);
-pub(crate) struct SessionLease;
-impl SessionLease {
-    fn acquire() -> SessionResult<Self> {
-        ACTIVE
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .map_err(|_| {
-                error(
-                    "SHINKI_EMU_MUSICA_ACTIVE",
-                    "a Musica session is already active",
-                )
-            })?;
-        Ok(Self)
-    }
-}
-impl Drop for SessionLease {
-    fn drop(&mut self) {
-        ACTIVE.store(false, Ordering::Release);
-    }
-}
 #[derive(Default)]
 pub(crate) struct MusicaProvider {
     gpu_instance: Option<wgpu::Instance>,
