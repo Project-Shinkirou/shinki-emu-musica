@@ -575,6 +575,10 @@ impl MusicaSession {
         if save {
             self.quick_save()?;
         }
+        #[cfg(target_os = "emscripten")]
+        if !self.finished {
+            self.audio.pump()?;
+        }
         self.persist_globals()?;
         Ok(AdvanceResponse {
             // Backpressure pauses the native VM; do not replay that wait as elapsed game time.

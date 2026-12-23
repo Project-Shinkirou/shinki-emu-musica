@@ -9,10 +9,10 @@ use kira::{
     backend::{Backend, Renderer},
     sound::static_sound::{StaticSoundData, StaticSoundHandle},
 };
-#[cfg(not(target_env = "ohos"))]
+#[cfg(not(any(target_env = "ohos", target_os = "emscripten")))]
 use roukaku_platform::AudioWakeRegistration;
 use serde::{Deserialize, Serialize};
-#[cfg(not(target_env = "ohos"))]
+#[cfg(not(any(target_env = "ohos", target_os = "emscripten")))]
 use shinki_emu_sdk::NativeAudioOutput;
 use shinki_emu_sdk::runtime::{AudioSinkBox, PcmFormat, PcmFormatSpec};
 use shinki_emu_sdk::runtime::{SessionError, SessionResult};
@@ -56,6 +56,12 @@ pub(crate) struct SoundSnapshot {
     pub playing: bool,
     pub fade: Option<FadeSnapshot>,
 }
+#[cfg(target_os = "emscripten")]
+mod cooperative;
+#[cfg(target_os = "emscripten")]
+pub(crate) use cooperative::Audio;
+
+#[cfg(not(target_os = "emscripten"))]
 enum Command {
     Apply(Vec<MusicaAudioCommand>),
     #[cfg(test)]
@@ -65,6 +71,7 @@ enum Command {
     Preferences(AudioPreferences),
     Duration(u32, SyncSender<SessionResult<u32>>),
 }
+#[cfg(not(target_os = "emscripten"))]
 pub(crate) struct Audio {
     #[cfg(feature = "ffmpeg-vcpkg")]
     movie: Arc<Mutex<Option<Arc<MoviePcm>>>>,
@@ -78,6 +85,7 @@ pub(crate) struct Audio {
     #[cfg(not(target_env = "ohos"))]
     wake: AudioWakeRegistration,
 }
+#[cfg(not(target_os = "emscripten"))]
 impl Audio {
     pub fn start(
         archive: Arc<MusicaMountedVfs>,
@@ -311,17 +319,20 @@ impl Audio {
         self.check()
     }
 }
+#[cfg(not(target_os = "emscripten"))]
 impl Drop for Audio {
     fn drop(&mut self) {
         let _ = self.shutdown();
     }
 }
 /// The PCM destination: the SDK device backend, or a host-provided sink.
+#[cfg(not(target_os = "emscripten"))]
 enum Output {
     #[cfg(not(target_env = "ohos"))]
     Device(Box<NativeAudioOutput>),
     Sink(Arc<AudioSinkBox>),
 }
+#[cfg(not(target_os = "emscripten"))]
 impl Output {
     fn open(
         sink: Option<Arc<AudioSinkBox>>,
@@ -372,6 +383,7 @@ impl Playback {
         })
     }
 
+    #[cfg(not(target_os = "emscripten"))]
     fn native_block(
         &mut self,
         clock: &mut block::MixClock,
@@ -395,6 +407,7 @@ impl Playback {
         pcm.progress()
     }
 }
+#[cfg(not(target_os = "emscripten"))]
 fn run(
     archive: Arc<MusicaMountedVfs>,
     sink: Option<Arc<AudioSinkBox>>,

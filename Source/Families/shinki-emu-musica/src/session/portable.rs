@@ -91,6 +91,23 @@ impl Pcm {
         }
         Ok(p)
     }
+    /// Keep at most four blocks ahead of the actual playhead. Bound work
+    /// independently of receipts so one host call always returns promptly.
+    pub(crate) fn fill(
+        &mut self,
+        mut submit: impl FnMut(&mut Self) -> Result<AudioProgressV1>,
+    ) -> Result<()> {
+        const BLOCK: u64 = (SAMPLES / 2) as u64;
+        let mut p = self.progress()?;
+        for _ in 0..4 {
+            if p.accepted_frames - p.played_frames > 3 * BLOCK {
+                break;
+            }
+            p = submit(self)?;
+        }
+        Ok(())
+    }
+
     /// CAPACITY leaves this exact block queued for a later turn. The caller
     /// must not advance the mixer a second time. Success reports meter cadence.
     pub(crate) fn pump(&mut self, mix: impl FnOnce(&mut [f32])) -> Result<bool> {
@@ -164,6 +181,54 @@ mod tests {
         out.cancel();
         assert!(host.cancelled);
     }
+    #[test]
+    fn receipts_bound_refill_and_no_progress_does_not_spin() {
+        unsafe extern "C" fn progress(ctx: *mut c_void, p: *mut AudioProgressV1) -> Status {
+            unsafe { *p = (*ctx.cast::<std::cell::Cell<AudioProgressV1>>()).get() };
+            abi::OK
+        }
+        let receipt = std::cell::Cell::new(AudioProgressV1::default());
+        let mut out = Pcm::new(AudioOutputV1 {
+            header: AudioOutputV1::HEADER,
+            context: (&raw const receipt).cast_mut().cast(),
+            write: None,
+            flush: None,
+            cancel: None,
+            progress: Some(progress),
+        });
+        let mut blocks = 0;
+        out.fill(|pcm| {
+            blocks += 1;
+            pcm.progress()
+        })
+        .unwrap();
+        assert_eq!(blocks, 4);
+        receipt.set(AudioProgressV1 {
+            accepted_frames: 2048,
+            played_frames: 0,
+        });
+        out.fill(|_| panic!("would mix ahead of the device"))
+            .unwrap();
+        receipt.set(AudioProgressV1 {
+            played_frames: 512,
+            ..receipt.get()
+        });
+        out.fill(|pcm| {
+            receipt.set(AudioProgressV1 {
+                accepted_frames: receipt.get().accepted_frames + 512,
+                ..receipt.get()
+            });
+            pcm.progress()
+        })
+        .unwrap();
+        assert_eq!(receipt.get().accepted_frames, 2560);
+        receipt.set(AudioProgressV1 {
+            played_frames: 3000,
+            ..receipt.get()
+        });
+        assert_eq!(out.fill(|_| unreachable!()), Err(abi::INVALID_STATE));
+    }
+
     #[test]
     fn pause_silences_recycled_buffers_without_advancing_meter() {
         let mut clock = MixClock::default();
