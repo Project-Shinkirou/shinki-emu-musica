@@ -61,7 +61,7 @@ postcard.workspace = true
 parking_lot = "0.13.0"
 
 # OHOS uses the SDK's OHAudio backend instead of its CPAL backend.
-[target.'cfg(not(target_env = "ohos"))'.dependencies]
+[target.'cfg(not(any(target_env = "ohos", target_os = "emscripten")))'.dependencies]
 shinki-emu-sdk = { workspace = true, features = ["audio", "device-audio", "runtime"] }
 
 [build-dependencies]

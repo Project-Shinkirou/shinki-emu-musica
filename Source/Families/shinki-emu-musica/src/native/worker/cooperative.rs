@@ -4,12 +4,8 @@ use super::*;
 use crate::session::{MusicaSession, driver::TurnClock, portable::Services};
 use std::{cell::RefCell, sync::OnceLock};
 
-type OpenPlain = fn(
-    OpenRequest,
-    abi::Extent,
-    Option<text::TextBridge>,
-    Services,
-) -> Result<MusicaSession, Failure>;
+type OpenPlain =
+    fn(&OpenRequest, abi::Extent, Services) -> Result<crate::session::start::Prepared, Failure>;
 
 // The core may bind an ordinary-content provider before ABI discovery.
 // No pump or audio advertisement without that provider.
@@ -51,12 +47,10 @@ pub(crate) unsafe fn open(
         ),
     };
     request.validate()?;
-    let mut session = Box::new(factory(
-        request,
-        launch.render_extent,
-        launch.replacement,
-        files,
-    )?);
+    let lease = crate::session::lease::SessionLease::acquire()?;
+    let prepared = factory(&request, launch.render_extent, files)?;
+    let (_, session) = prepared.finish(request, launch.replacement, lease)?;
+    let mut session = Box::new(session);
     let shared = publish(&mut session, window.suspended != 0, &services)?;
     if shared.cpu.is_none() {
         return Err(invalid(abi::UNSUPPORTED));

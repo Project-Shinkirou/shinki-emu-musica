@@ -7,6 +7,7 @@ mod lifecycle;
 mod native;
 #[cfg(any(test, target_os = "emscripten"))]
 pub(crate) mod portable;
+pub(crate) mod start;
 mod tick;
 pub(crate) mod types;
 use lease::SessionLease;

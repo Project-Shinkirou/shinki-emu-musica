@@ -2,7 +2,6 @@ pub(crate) use crate::session::lease::SessionLease;
 use crate::session::types::{OpenRequest, OpenResponse};
 use crate::{
     MusicaVm, ScriptEncoding,
-    audio::Audio,
     profile::mount_musica_with_resources,
     scene::{Scene, core_error, error},
     session::MusicaSession,
@@ -450,8 +449,6 @@ impl MusicaProvider {
             Some(ConfigValue::Enum(value)) if value == "direct" => false,
             _ => return Err(error("SHINKI_EMU_MUSICA_CONFIG", "invalid launch mode")),
         };
-        let focused = request.initial_window.focused;
-        let visible = request.initial_window.visible;
         let lease = SessionLease::acquire()?;
         let root = Path::new(request.game_path.as_str());
         let resources = crate::MusicaResourcePaths {
@@ -600,67 +597,23 @@ impl MusicaProvider {
         scene.set_configured_font(configured_font)?;
         #[cfg(feature = "ffmpeg-vcpkg")]
         scene.set_subtitle_catalog(subtitle_catalog);
-        if let Some(service) = &replacement {
-            service.check_cancelled()?;
-        }
-        scene.set_text_shadow(text_shadow);
-        if title_launch {
-            vm.begin_title_launch()
-                .map_err(|_| error("SHINKI_EMU_MUSICA_TITLE", "title session cannot start"))?;
-            scene.render_title(
-                vm.title()
-                    .map_err(|_| error("SHINKI_EMU_MUSICA_TITLE", "no unlocked title variant"))?,
-                None,
-            )?;
-        } else {
-            scene.render(vm.state(), None, None)?;
-        }
-        if let Some(service) = &replacement {
-            service.check_cancelled()?;
-        }
-        let audio = Audio::start(archive.clone(), request.audio_output)?;
-        audio.set_preferences(audio_preferences)?;
-        audio.suspend(!visible || (!focused && !progress_in_background))?;
-        if let Some(service) = &replacement {
-            service.check_cancelled()?;
-        }
-        let info = FrameInfo {
-            width: raster_width,
-            height: raster_height,
-            logical_width,
-            logical_height,
-            stride: raster_width
-                .checked_mul(4)
-                .ok_or_else(|| error("SHINKI_EMU_MUSICA_FRAME_SIZE", "frame stride overflows"))?,
-            format: FrameFormat::Rgba8Srgb {
-                alpha: FrameAlpha::Ignored,
-            },
-            rows: FrameRowOrder::TopToBottom,
-        };
-        let response = OpenResponse {
-            frame: info,
-            audio_format: Some(crate::audio::FORMAT),
-        };
-        response.validate()?;
-        let mut session = MusicaSession::new(
-            info,
-            request.session_epoch,
+        crate::session::start::Prepared {
             archive,
             vm,
             scene,
-            audio,
-            replacement,
-            lease,
-            focused,
-            visible,
+            audio_preferences,
             progress_in_background,
+            text_shadow,
+            title_launch,
+            logical_width,
+            logical_height,
+            raster_width,
+            raster_height,
             primary_encoding,
             native,
             cache_directory,
-        );
-        session.sync_read_flags()?;
-        tracing::info!(event = "shinki.emu.musica.session.open");
-        Ok((response, session))
+        }
+        .finish(request, replacement, lease)
     }
 
     fn cpu_gpu_instance(&mut self) -> SessionResult<&wgpu::Instance> {
