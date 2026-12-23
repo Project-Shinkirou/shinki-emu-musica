@@ -2895,6 +2895,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "roukaku-legacy-media"
+version = "0.1.0"
+source = "git+https://github.com/Project-Shinkirou/RoukakuEngine?rev=516e7924c07cf6770777b18c5eee02f944492f02#516e7924c07cf6770777b18c5eee02f944492f02"
+
+[[package]]
 name = "roukaku-libass"
 version = "0.1.0"
 dependencies = [
@@ -3535,6 +3540,7 @@ dependencies = [
  "rc4",
  "roukaku-byte-source",
  "roukaku-core",
+ "roukaku-legacy-media",
  "roukaku-media-core",
  "roukaku-platform",
  "roukaku-platform-common",
@@ -3604,6 +3610,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "shinki-emu-resources"
+version = "0.1.0"
+dependencies = [
+ "lru",
+]
+
+[[package]]
 name = "shinki-emu-sdk"
 version = "0.1.0"
 dependencies = [
@@ -3631,6 +3644,7 @@ dependencies = [
  "serde_json",
  "shinki-emu-abi",
  "shinki-emu-input",
+ "shinki-emu-resources",
  "symphonia",
  "tempfile",
  "thiserror 2.0.21",

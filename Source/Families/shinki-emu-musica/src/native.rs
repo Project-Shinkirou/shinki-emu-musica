@@ -234,8 +234,7 @@ unsafe extern "C" fn open(
             || !request.header.accepts::<abi::OpenRequest>()
             || !request.host.header.accepts::<abi::HostServices>()
             || request.session_epoch == 0
-            || request.window.focused > 1
-            || request.window.suspended > 1
+            || !request.window.flags_valid()
         {
             return Err(invalid(abi::INVALID_ARGUMENT));
         }
@@ -275,7 +274,16 @@ unsafe extern "C" fn open(
             configuration: unsafe { config::entries(request) }?,
             render_extent: config::render_extent(request)?,
             window: request.window,
-            replacement: text_async.map(|service| text::TextBridge(services.clone(), service)),
+            replacement: text_async.map(|service| {
+                // SAFETY: async_text validated the host table, which outlives the joined worker.
+                let client = unsafe {
+                    shinki_emu_sdk::native::async_text::AsyncTextClient::new(
+                        services.clone(),
+                        service,
+                    )
+                };
+                text::TextBridge(client.expect("validated async service"))
+            }),
             gpu_host: unsafe { GpuSceneHost::from_request(raw_request) }.map_err(invalid)?,
             cache_directory: unsafe { shinki_emu_sdk::native::host_cache_directory(raw_request) }
                 .map_err(invalid)?,
@@ -516,37 +524,21 @@ unsafe extern "C" fn frame(
             return Err(invalid(abi::INVALID_ARGUMENT));
         }
         let handle = unsafe { handle(session) }?;
-        let mut result = abi::FrameSurface {
-            state: abi::FRAME_PENDING,
-            reserved: 0,
-            identity: abi::FrameIdentity {
-                session_epoch: handle.shared.services.session,
-                output_epoch: 1,
-                generation: 0,
-            },
-            timestamp_ns: 0,
-            info: handle.shared.surface,
-            cpu: abi::CpuLease {
-                pixels: abi::Bytes::EMPTY,
-                owner: std::ptr::null_mut(),
-                release: None,
-            },
+        let mut identity = abi::FrameIdentity {
+            session_epoch: handle.shared.services.session,
+            output_epoch: 1,
+            generation: 0,
         };
-        if let Some(cpu) = &handle.shared.cpu {
+        let info = handle.shared.surface;
+        let result = if let Some(cpu) = &handle.shared.cpu {
             let published = cpu.latest.lock().map_err(|_| invalid(abi::PANICKED))?;
-            result.identity.generation = published.generation;
-            result.timestamp_ns = published.timestamp_ns;
-            if after == result.identity {
-                result.state = abi::FRAME_UNCHANGED;
-            } else if let Some(lease) =
-                shinki_emu_sdk::native::lease_cpu(&published.pixels, &cpu.leases, |pixels| {
-                    pixels.as_ref()
-                })
-            {
-                result.state = abi::FRAME_READY;
-                result.cpu = lease;
-            }
-        }
+            identity.generation = published.generation;
+            abi::FrameSurface::snapshot(after, identity, info, published.timestamp_ns, || {
+                abi::lease_cpu(&published.pixels, &cpu.leases, |pixels| pixels.as_ref())
+            })
+        } else {
+            abi::FrameSurface::snapshot(after, identity, info, 0, || None)
+        };
         unsafe { output.write(result) };
         Ok(())
     })

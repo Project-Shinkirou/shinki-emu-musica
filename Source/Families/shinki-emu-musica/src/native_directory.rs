@@ -10,7 +10,7 @@ use roukaku_core::Hash256;
 use shinki_emu_sdk::runtime::SessionResult;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{ErrorKind, Write},
+    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -43,12 +43,7 @@ fn replace_file(dir: &Path, name: &str, bytes: &[u8]) -> SessionResult<()> {
             "native save file cannot be written",
         )
     };
-    let mut file = tempfile::NamedTempFile::new_in(dir).map_err(failed)?;
-    file.write_all(bytes).map_err(failed)?;
-    file.as_file().sync_all().map_err(failed)?;
-    file.persist(dir.join(name))
-        .map_err(|cause| failed(cause.error))?;
-    Ok(())
+    shinki_emu_sdk::storage::replace_file(&dir.join(name), bytes, None).map_err(failed)
 }
 
 struct NativeDirectory {

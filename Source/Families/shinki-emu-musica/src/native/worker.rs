@@ -3,7 +3,7 @@ use crate::session::types::OpenRequest;
 use shinki_emu_sdk::runtime::{RuntimeStatus, WindowState};
 use std::{
     path::Path,
-    sync::mpsc::{Receiver, RecvTimeoutError},
+    sync::mpsc::Receiver,
     time::{Duration, Instant},
 };
 
@@ -174,27 +174,16 @@ fn pump(
     commands: Receiver<Command>,
 ) -> Result<(), Failure> {
     let started = Instant::now();
-    let mut previous = Instant::now();
+    let mut pump =
+        shinki_emu_sdk::native::pump::CommandPump::new(commands, Duration::from_millis(8));
     let mut failed = false;
     let mut paused = session.native_suspended();
     let mut finished = false;
     let mut pending_window = None;
     let mut window_sequence = 0u64;
-    while !shared.services.is_cancelled() {
-        let command = match commands.recv_timeout(Duration::from_millis(8)) {
-            Ok(command) => Some(command),
-            Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => break,
-        };
-        if shared.services.is_cancelled() {
-            break;
-        }
-        let now = Instant::now();
-        let elapsed = now
-            .duration_since(previous)
-            .as_nanos()
-            .min(u128::from(u64::MAX)) as u64;
-        previous = now;
+    while let Some(tick) = pump.next_tick(|| shared.services.is_cancelled()) {
+        let command = tick.command;
+        let elapsed = tick.elapsed_ns;
         if let Some(Command::Control(control @ (abi::CONTROL_PAUSE | abi::CONTROL_RESUME))) =
             &command
         {
@@ -217,7 +206,7 @@ fn pump(
                     abi::SESSION_RUNNING
                 };
             }
-            previous = Instant::now();
+            pump.reset_clock();
             continue;
         }
         let recovering = failed;
@@ -259,13 +248,13 @@ fn pump(
             Ok(response) => {
                 if recovering {
                     session.native_pause(paused)?;
-                    previous = Instant::now();
+                    pump.reset_clock();
                 }
                 failed = false;
                 if let Some(response) = response {
                     finished = response.status == RuntimeStatus::Finished;
                     if response.reset_clock {
-                        previous = Instant::now();
+                        pump.reset_clock();
                     }
                     if let Some(command) = response.window_command {
                         window_sequence = window_sequence
@@ -285,12 +274,12 @@ fn pump(
                             matches!(cause.status, abi::CORE_ERROR | abi::CAPACITY),
                         );
                         session.native_pause(true)?;
-                        previous = Instant::now();
+                        pump.reset_clock();
                         continue;
                     }
                     pending_window = None;
                     session.native_pause(paused)?;
-                    previous = Instant::now();
+                    pump.reset_clock();
                 }
                 let mut state = shared.state.lock().map_err(|_| invalid(abi::PANICKED))?;
                 state.state = if finished {
@@ -329,7 +318,7 @@ fn pump(
                 }
                 failed = true;
                 fail(shared, &cause.into(), session.native_failed_hook());
-                previous = Instant::now();
+                pump.reset_clock();
                 // semantic_event already suspended audio before requesting the
                 // host. Other fatal errors suspend it here but never resume VM.
                 if !session.native_failed_hook() {

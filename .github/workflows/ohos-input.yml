@@ -26,9 +26,9 @@ permissions:
 
 jobs:
   prepare:
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/first-party-ohos.yml@e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/first-party-ohos.yml@35f7db403eb294afccc65f199e60c99a5656f984
     with:
-      corekit-rev: e1de471b7ae6c54a6c1e7fe1b9f1f27cec92d922
+      corekit-rev: 35f7db403eb294afccc65f199e60c99a5656f984
       kind: musica
       version: ${{ inputs.version }}
       upload: ${{ inputs.upload }}

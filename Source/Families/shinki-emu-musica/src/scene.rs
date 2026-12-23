@@ -573,11 +573,14 @@ impl Scene {
             .canvas
             .viewport_rect()
             .map_err(|_| error("SHINKI_EMU_MUSICA_CANVAS", "stage viewport is invalid"))?;
-        let original_len = commands.len();
-        self.texture_residency
-            .prepare(&mut commands)
-            .map_err(|cause| error("SHINKI_EMU_MUSICA_TEXTURE_RESIDENCY", &cause.to_string()))?;
-        crate::asset_filter::register(&self.output, self.canvas, &mut commands, original_len)?;
+        self.output
+            .prepare_sprites(&mut self.texture_residency, self.canvas, &mut commands, &[])
+            .map_err(|mut cause| {
+                if cause.code == "SDK_TEXTURE_RESIDENCY" {
+                    cause.code = "SHINKI_EMU_MUSICA_TEXTURE_RESIDENCY".into();
+                }
+                cause
+            })?;
         let mut mapped = Vec::with_capacity(commands.len() + 4);
         // The viewport is a raster-space boundary. Push it while the command
         // stack is still in identity space, then map logical commands into

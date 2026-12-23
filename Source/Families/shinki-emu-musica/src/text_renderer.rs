@@ -1,4 +1,3 @@
-use roukaku_core::Hash256;
 use roukaku_media_core::SceneCommand;
 use roukaku_text::{
     CosmicTextLayoutProvider, FontBindingContext, LayoutConstraint, OverflowPolicy, PackagedFont,
@@ -54,18 +53,16 @@ impl MusicaTextRenderer {
             ]
             .into_iter()
             .map(|(family, asset_id, bytes)| {
-                Ok(PackagedFont {
-                    asset_id: asset_id.into(),
-                    family: family.into(),
-                    face_index: 0,
-                    hash: Hash256::from_sha256(bytes),
-                    license_id: "OFL-1.1".into(),
-                    subset: None,
-                    coverage: roukaku_text::font_unicode_coverage(bytes, 0).map_err(text_error)?,
-                    targets: vec!["shinki-emu-musica".into()],
-                    profiles: vec!["musica.reference".into()],
-                    bytes: bytes.to_vec(),
-                })
+                shinki_emu_sdk::packaged_font(
+                    asset_id,
+                    family,
+                    0,
+                    "OFL-1.1",
+                    "shinki-emu-musica",
+                    "musica.reference",
+                    bytes.to_vec(),
+                )
+                .map_err(text_error)
             })
             .collect::<Result<Vec<_>, String>>()?
         };

@@ -21,31 +21,37 @@ struct Service {
 impl Service {
     fn bridge(&self) -> TextBridge {
         let context = (self as *const Self).cast_mut().cast();
+        // SAFETY: this mock outlives the bridge in each test.
         TextBridge(
-            Arc::new(ServiceContext {
-                session: 1,
-                epoch: AtomicU64::new(1),
-                cancelled: AtomicBool::new(false),
-                waiting: AtomicBool::new(false),
-                text: Some(abi::TextService {
-                    context,
-                    request: None,
-                    acknowledge: Some(acknowledge),
-                    invalidate: Some(invalidate),
-                }),
-                window: None,
-                host_cancel: None,
-            }),
-            abi::AsyncTextServiceV1 {
-                version: 1,
-                size: std::mem::size_of::<abi::AsyncTextServiceV1>() as u32,
-                context,
-                submit: Some(submit),
-                poll: Some(poll),
-                cancel: Some(cancel),
-                acknowledge: Some(acknowledge),
-                invalidate: Some(invalidate),
-            },
+            unsafe {
+                shinki_emu_sdk::native::async_text::AsyncTextClient::new(
+                    Arc::new(ServiceContext {
+                        session: 1,
+                        epoch: AtomicU64::new(1),
+                        cancelled: AtomicBool::new(false),
+                        waiting: AtomicBool::new(false),
+                        text: Some(abi::TextService {
+                            context,
+                            request: None,
+                            acknowledge: Some(acknowledge),
+                            invalidate: Some(invalidate),
+                        }),
+                        window: None,
+                        host_cancel: None,
+                    }),
+                    abi::AsyncTextServiceV1 {
+                        version: 1,
+                        size: std::mem::size_of::<abi::AsyncTextServiceV1>() as u32,
+                        context,
+                        submit: Some(submit),
+                        poll: Some(poll),
+                        cancel: Some(cancel),
+                        acknowledge: Some(acknowledge),
+                        invalidate: Some(invalidate),
+                    },
+                )
+            }
+            .unwrap(),
         )
     }
 }
@@ -210,6 +216,7 @@ fn semantic_hook_failure_retries_same_event_without_reexecuting_vm() {
         .as_ref()
         .unwrap()
         .0
+        .services()
         .epoch
         .load(Ordering::Acquire);
     session.advance(0, &[key(KeyCode::F9)]).unwrap();
@@ -219,6 +226,7 @@ fn semantic_hook_failure_retries_same_event_without_reexecuting_vm() {
             .as_ref()
             .unwrap()
             .0
+            .services()
             .epoch
             .load(Ordering::Acquire)
             > epoch
@@ -239,7 +247,7 @@ fn independent_invalidation_rejects_a_late_success() {
             .unwrap();
         assert!(bridge.poll(&mut pending).unwrap().is_none());
         if ending {
-            bridge.0.cancel();
+            bridge.0.services().cancel();
         } else {
             bridge.invalidate();
         }
@@ -249,7 +257,10 @@ fn independent_invalidation_rejects_a_late_success() {
             "SHINKI_EMU_MUSICA_TEXT_CANCELLED"
         );
         assert_eq!(service.acknowledgements.load(Ordering::Acquire), 0);
-        assert_eq!(bridge.0.cancelled.load(Ordering::Acquire), ending);
+        assert_eq!(
+            bridge.0.services().cancelled.load(Ordering::Acquire),
+            ending
+        );
     }
 }
 
@@ -365,7 +376,7 @@ fn host_startup_cancellation_is_checked_without_a_session_handle() {
     let service = Box::<Service>::default();
     let stop = AtomicBool::new(true);
     let mut bridge = service.bridge();
-    Arc::get_mut(&mut bridge.0).unwrap().host_cancel = Some(abi::CancellationService {
+    bridge.0.services_mut().unwrap().host_cancel = Some(abi::CancellationService {
         context: (&stop as *const AtomicBool).cast_mut().cast(),
         is_cancelled: Some(cancelled),
     });

@@ -150,8 +150,11 @@ impl Movie {
         if self.initialized
             && !self.pending
             && !self.eof
-            && self.frames.len() + BATCH_PACKETS <= 16
-            && self.video_bytes < VIDEO_BYTES
+            && shinki_emu_sdk::video::batch_fits(
+                (self.frames.len(), self.video_bytes),
+                (16, VIDEO_BYTES),
+                (BATCH_PACKETS, 1),
+            )
             && self
                 .audio
                 .as_ref()
@@ -176,9 +179,12 @@ impl Movie {
                 self.position = self.position.max(audio.position_us());
             }
             // Silent movies, and the video tail after audio EOS, use the host clock.
-            if (!self.has_audio && (!self.frames.is_empty() || self.eof))
-                || (self.eof && audio_drained)
-            {
+            if roukaku_legacy_media::timing::use_wall_time(
+                self.has_audio,
+                !self.frames.is_empty(),
+                self.eof,
+                audio_drained,
+            ) {
                 let ns = self.remainder_ns + elapsed_ns;
                 self.position = self.position.saturating_add(ns / 1000).min(self.duration);
                 self.remainder_ns = ns % 1000;
@@ -192,10 +198,7 @@ impl Movie {
         {
             let (packet, bytes) = self.frames.pop_front().unwrap();
             self.video_bytes -= bytes.len();
-            let mut rgba = bytes.as_ref().to_vec();
-            for pixel in rgba.as_chunks_mut::<4>().0 {
-                pixel.swap(0, 2);
-            }
+            let rgba = roukaku_legacy_media::frames::rgba_from_bgra(bytes.as_ref());
             let frame = TextureFrame {
                 width: packet.width,
                 height: packet.height,
