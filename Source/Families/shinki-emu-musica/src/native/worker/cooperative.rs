@@ -10,8 +10,21 @@ type OpenPlain =
 // The core may bind an ordinary-content provider before ABI discovery.
 // No pump or audio advertisement without that provider.
 pub(crate) static OPEN_PLAIN: OnceLock<OpenPlain> = OnceLock::new();
+fn factory() -> Option<&'static OpenPlain> {
+    #[cfg(feature = "plain-session-test")]
+    return Some(OPEN_PLAIN.get_or_init(|| {
+        |_, extent, files| {
+            if !matches!((extent.width, extent.height), (0, 0) | (1280, 720)) {
+                return Err(invalid(abi::UNSUPPORTED));
+            }
+            Ok(crate::session::plain::prepare(files)?)
+        }
+    }));
+    #[cfg(not(feature = "plain-session-test"))]
+    OPEN_PLAIN.get()
+}
 pub(crate) fn available() -> bool {
-    OPEN_PLAIN.get().is_some()
+    factory().is_some()
 }
 
 pub(crate) struct Local {
@@ -26,7 +39,7 @@ pub(crate) unsafe fn open(
     launch: Launch,
     services: Arc<text::ServiceContext>,
 ) -> Result<Box<Handle>, Failure> {
-    let factory = OPEN_PLAIN.get().ok_or_else(|| invalid(abi::UNSUPPORTED))?;
+    let factory = factory().ok_or_else(|| invalid(abi::UNSUPPORTED))?;
     let mut files = unsafe { Services::open(raw) }.map_err(invalid)?;
     let window = launch.window;
     let request = OpenRequest {
@@ -98,6 +111,13 @@ impl Local {
             || now,
             || self.clock.reset(),
         )?;
+        if self.scheduler.driver.failed() {
+            return Err(Failure::new(
+                abi::INVALID_STATE,
+                "SHINKI_EMU_MUSICA_SESSION_FAILED",
+                "cooperative session failed",
+            ));
+        }
         let cpu = shared
             .cpu
             .as_ref()

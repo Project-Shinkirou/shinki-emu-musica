@@ -6,7 +6,7 @@ impl MusicaSession {
         uri: String,
         label: Option<&str>,
     ) -> SessionResult<()> {
-        let loaded = crate::script_loader::load_script(&self.archive, &uri, self.primary_encoding)?;
+        let loaded = crate::session::load_script(&self.archive, &uri, self.primary_encoding)?;
         let generation = self.generation.checked_add(1).ok_or_else(|| {
             error(
                 "SHINKI_EMU_MUSICA_TEXT_SEQUENCE",

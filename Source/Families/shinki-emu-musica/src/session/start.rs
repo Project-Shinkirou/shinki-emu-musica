@@ -3,7 +3,7 @@ use super::types::{OpenRequest, OpenResponse};
 use super::*;
 
 pub(crate) struct Prepared {
-    pub(crate) archive: Arc<MusicaMountedVfs>,
+    pub(crate) archive: Arc<SessionAssets>,
     pub(crate) vm: MusicaVm,
     pub(crate) scene: Scene,
     pub(crate) audio_preferences: crate::audio::AudioPreferences,
@@ -15,7 +15,7 @@ pub(crate) struct Prepared {
     pub(crate) raster_width: u32,
     pub(crate) raster_height: u32,
     pub(crate) primary_encoding: crate::ScriptEncoding,
-    pub(crate) native: crate::native_directory::NativeFiles,
+    pub(crate) native: SessionFiles,
     pub(crate) cache_directory: Option<Arc<Path>>,
 }
 

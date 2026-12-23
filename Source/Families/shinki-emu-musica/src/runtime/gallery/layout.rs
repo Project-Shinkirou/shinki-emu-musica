@@ -143,7 +143,7 @@ pub(crate) struct GalleryCursor {
 
 pub(crate) struct GalleryAccess<'a> {
     pub state: &'a MusicaRuntimeState,
-    pub saves: &'a crate::native_directory::NativeFiles,
+    pub saves: &'a crate::session::SessionFiles,
 }
 
 impl GalleryAccess<'_> {

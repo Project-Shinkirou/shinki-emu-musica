@@ -1,13 +1,14 @@
 mod config;
 use crate::{
-    MusicaMountedVfs, MusicaRuntimeState, MusicaTextRenderer, profile::MusicaTextureOverrides,
+    MusicaRuntimeState, MusicaTextRenderer, profile::MusicaTextureOverrides,
+    session::SessionAssets as MusicaMountedVfs,
 };
 use roukaku_byte_source::OwnedByteBuffer;
 use roukaku_media_core::{BlendMode, Extent2D, MaskRevealMode, RectI, SceneCommand, TextureFrame};
 use roukaku_platform::SceneFrame;
 use shinki_emu_abi as abi;
 #[cfg(target_os = "emscripten")]
-mod cpu;
+pub(crate) mod cpu;
 #[cfg(target_os = "emscripten")]
 use cpu::SceneOutput;
 #[cfg(not(target_os = "emscripten"))]
@@ -34,8 +35,10 @@ mod wscroll2;
 #[cfg(test)]
 mod tests;
 
-pub(crate) fn read_asset(
-    archive: &MusicaMountedVfs,
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) use read_mounted_asset as read_asset;
+pub(crate) fn read_mounted_asset(
+    archive: &crate::MusicaMountedVfs,
     uri: &str,
     limit: u64,
 ) -> SessionResult<OwnedByteBuffer> {
@@ -52,6 +55,8 @@ pub(crate) fn read_asset(
         .map_err(core_error)
 }
 
+#[cfg(target_os = "emscripten")]
+pub(crate) use crate::session::plain::read_asset;
 pub(crate) fn core_error(e: crate::CoreError) -> SessionError {
     SessionError::invalid(e.code(), e.message())
 }

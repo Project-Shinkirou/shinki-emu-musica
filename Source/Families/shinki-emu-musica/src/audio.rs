@@ -1,6 +1,7 @@
 use crate::{
-    MusicaAudioCommand, MusicaMountedVfs,
+    MusicaAudioCommand,
     scene::{error, read_asset},
+    session::SessionAssets as MusicaMountedVfs,
 };
 #[cfg(test)]
 use kira::sound::PlaybackState;

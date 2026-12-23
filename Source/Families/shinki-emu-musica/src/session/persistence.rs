@@ -146,6 +146,11 @@ impl MusicaSession {
         tracing::info!(event = "shinki.emu.musica.save.completed", slot);
         Ok(())
     }
+    #[cfg(target_os = "emscripten")]
+    pub(super) fn load(&mut self, _slot: u32) -> SessionResult<()> {
+        Err(super::plain::readonly())
+    }
+    #[cfg(not(target_os = "emscripten"))]
     pub(super) fn load(&mut self, slot: u32) -> SessionResult<()> {
         if self
             .vm

@@ -21,4 +21,19 @@ CPU rendering currently accepts opaque logical-size targets, clears, translated
 clips, rectangles and unrotated alpha glyph runs. Other drawing modes fail.
 The native build retains CoreKit GPU output. The full producer build only
 checks linkage. Keep it outside every catalog and feed, as with the old host
-prototype. No ordinary session factory is registered yet.
+prototype. The default build has no ordinary session factory.
+
+## Private session integration
+
+The Emscripten-only plain-session-test feature enables an authored test session.
+It reads scr/trail.sc (up to 64 KiB) and optional bgm/tone.wav (up to 1 MiB)
+through FileTreeV1. The script drives the same VM, MusicaSession, Scene,
+cooperative mixer and scheduler used by the producer. Only a 1280 by 720
+logical canvas and the CPU text subset are supported. No commercial content,
+video, native profiles, package installation or release feed is covered.
+
+    cargo +stable rustc -j2 --locked --target wasm32-unknown-emscripten -p shinki-emu-musica --features dynamic-plugin-export,plain-session-test --lib --crate-type staticlib
+
+Link the resulting static archive with CoreKit session.cpp following the
+browser SDK README. Open with audio enabled and 48 kHz playback receipts.
+The test-only grant does not provision a native save directory.

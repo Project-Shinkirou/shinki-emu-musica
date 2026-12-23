@@ -132,6 +132,11 @@ impl MusicaSession {
             }
         }
         let event = self.vm.step(tick).map_err(vm_error)?;
+        // Plain browser fixtures have no persistent directory. Drain the VM
+        // request without reporting a completed save or advancing any cursor.
+        #[cfg(target_os = "emscripten")]
+        let _ = self.vm.take_native_autosave();
+        #[cfg(not(target_os = "emscripten"))]
         if let Some(checkpoint) = self.vm.take_native_autosave() {
             self.auto_save(checkpoint)?;
         }
@@ -195,7 +200,7 @@ impl MusicaSession {
                     })?;
                 let uri = format!("musica:/scr/{file}");
                 let loaded =
-                    crate::script_loader::load_script(&self.archive, &uri, self.primary_encoding)?;
+                    crate::session::load_script(&self.archive, &uri, self.primary_encoding)?;
                 let encoding = loaded.script.encoding;
                 self.vm
                     .replace_script(uri, loaded.hash, loaded.script, label)

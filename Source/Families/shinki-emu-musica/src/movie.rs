@@ -1,4 +1,6 @@
-use crate::{MusicaMountedVfs, MusicaMovieState, audio::Audio, scene::error};
+use crate::{
+    MusicaMovieState, audio::Audio, scene::error, session::SessionAssets as MusicaMountedVfs,
+};
 use roukaku_media_core::TextureFrame;
 use shinki_emu_sdk::runtime::SessionResult;
 

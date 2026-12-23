@@ -1,6 +1,6 @@
 use crate::{
     MusicaMountedVfs, ScOpcodeCatalog, ScScript, ScriptEncoding, parse_sc_with_encoding,
-    scene::{error, read_asset},
+    scene::{error, read_mounted_asset as read_asset},
 };
 use roukaku_core::Hash256;
 use shinki_emu_sdk::runtime::SessionResult;
@@ -168,7 +168,7 @@ mod native_names {
     }
 }
 
-fn expand(
+pub(crate) fn expand(
     uri: &str,
     read: &mut impl FnMut(&str) -> SessionResult<Vec<u8>>,
 ) -> SessionResult<Vec<u8>> {

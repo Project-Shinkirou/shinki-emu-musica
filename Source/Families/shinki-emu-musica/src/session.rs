@@ -1,3 +1,17 @@
+#[cfg(target_os = "emscripten")]
+pub(crate) mod plain;
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) use crate::MusicaMountedVfs as SessionAssets;
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) use crate::native_directory::NativeFiles as SessionFiles;
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) use crate::script_loader::load_script;
+#[cfg(target_os = "emscripten")]
+pub(crate) use plain::SessionAssets;
+#[cfg(target_os = "emscripten")]
+pub(crate) use plain::SessionFiles;
+#[cfg(target_os = "emscripten")]
+pub(crate) use plain::load_script;
 mod backlog;
 mod config;
 pub(crate) mod driver;
@@ -18,7 +32,7 @@ mod persistence;
 mod save_pages;
 mod title;
 use crate::{
-    MusicaMountedVfs, MusicaVm, MusicaVmEvent, MusicaWaitState,
+    MusicaVm, MusicaVmEvent, MusicaWaitState,
     audio::Audio,
     scene::{Scene, error},
 };
@@ -38,7 +52,7 @@ pub(crate) struct MusicaSession {
     #[cfg(test)]
     published_frame: FramePublisher,
     force_frame: bool,
-    archive: Arc<MusicaMountedVfs>,
+    archive: Arc<SessionAssets>,
     vm: MusicaVm,
     scene: Scene,
     audio: Audio,
@@ -74,7 +88,7 @@ pub(crate) struct MusicaSession {
     /// `sysparams.txt` `autoSaveFileNumber`: the next auto save slot.
     auto_cursor: u32,
     persisted_globals: std::collections::BTreeMap<String, i64>,
-    native: crate::native_directory::NativeFiles,
+    native: SessionFiles,
     entry_uri: String,
     title_focus: Option<u32>,
     gallery_cursor: Option<crate::runtime::gallery::GalleryCursor>,
@@ -86,7 +100,7 @@ impl MusicaSession {
     pub fn new(
         info: FrameInfo,
         _session_epoch: u64,
-        archive: Arc<MusicaMountedVfs>,
+        archive: Arc<SessionAssets>,
         mut vm: MusicaVm,
         scene: Scene,
         audio: Audio,
@@ -96,7 +110,7 @@ impl MusicaSession {
         visible: bool,
         progress_in_background: bool,
         primary_encoding: crate::ScriptEncoding,
-        native: crate::native_directory::NativeFiles,
+        native: SessionFiles,
         movie_cache_directory: Option<Arc<Path>>,
     ) -> Self {
         let persisted_globals = vm.state().global_variables.clone();

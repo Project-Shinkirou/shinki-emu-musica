@@ -12,6 +12,8 @@ doctest = false
 
 [features]
 default = []
+# Opt in explicitly for a private, read-only browser fixture.
+plain-session-test = []
 # Retain the producer feature name for existing build recipes. CoreKit selects the decoder.
 ffmpeg-vcpkg = ["shinki-emu-sdk/video", "shinki-emu-sdk/subtitle"]
 dynamic-plugin-export = ["dep:jni"]
