@@ -119,6 +119,38 @@ impl Driver {
     }
 }
 
+/// Browser timestamps are absolute nanoseconds. Reset after a pause, restore,
+/// or a background gap outside Musica's one-second catch-up budget.
+#[cfg(any(test, target_os = "emscripten"))]
+#[derive(Default)]
+pub(crate) struct TurnClock(Option<u64>);
+#[cfg(any(test, target_os = "emscripten"))]
+impl TurnClock {
+    pub(crate) fn elapsed(&mut self, now: u64) -> u64 {
+        self.0
+            .replace(now)
+            .and_then(|prev| now.checked_sub(prev))
+            .filter(|ns| *ns <= 1_000_000_000)
+            .unwrap_or(0)
+    }
+    pub(crate) fn reset(&mut self) {
+        self.0 = None;
+    }
+}
+
+#[test]
+fn browser_clock_never_replays_pauses_or_long_background_gaps() {
+    let mut clock = TurnClock::default();
+    assert_eq!(clock.elapsed(9_000_000_000), 0);
+    assert_eq!(clock.elapsed(9_016_000_000), 16_000_000);
+    assert_eq!(clock.elapsed(9_016_000_000), 0);
+    clock.reset();
+    assert_eq!(clock.elapsed(9_700_000_000), 0);
+    assert_eq!(clock.elapsed(5), 0);
+    assert_eq!(clock.elapsed(1_000_000_006), 0);
+    assert_eq!(clock.elapsed(1_000_000_009), 3);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
