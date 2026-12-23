@@ -6,6 +6,11 @@ use roukaku_byte_source::OwnedByteBuffer;
 use roukaku_media_core::{BlendMode, Extent2D, MaskRevealMode, RectI, SceneCommand, TextureFrame};
 use roukaku_platform::SceneFrame;
 use shinki_emu_abi as abi;
+#[cfg(target_os = "emscripten")]
+mod cpu;
+#[cfg(target_os = "emscripten")]
+use cpu::SceneOutput;
+#[cfg(not(target_os = "emscripten"))]
 use shinki_emu_sdk::gpu_scene::SceneOutput;
 use shinki_emu_sdk::runtime::{SessionError, SessionResult};
 use shinki_emu_sdk::{SceneTextureResidency, StageCanvas, TextureAsset, TextureCache};
@@ -232,13 +237,13 @@ impl Scene {
     }
 
     pub(crate) fn capture(&self) -> SessionResult<Arc<[u8]>> {
+        #[cfg(not(target_os = "emscripten"))]
         if self.output.is_hosted() {
-            self.output.capture()
-        } else {
-            self.cpu_pixels
-                .clone()
-                .ok_or_else(|| error("SHINKI_EMU_MUSICA_CAPTURE", "no rendered frame to capture"))
+            return self.output.capture();
         }
+        self.cpu_pixels
+            .clone()
+            .ok_or_else(|| error("SHINKI_EMU_MUSICA_CAPTURE", "no rendered frame to capture"))
     }
 
     pub(crate) fn set_configured_font(
@@ -573,10 +578,12 @@ impl Scene {
             .canvas
             .viewport_rect()
             .map_err(|_| error("SHINKI_EMU_MUSICA_CANVAS", "stage viewport is invalid"))?;
+        #[cfg(not(target_os = "emscripten"))]
         let original_len = commands.len();
         self.texture_residency
             .prepare(&mut commands)
             .map_err(|cause| error("SHINKI_EMU_MUSICA_TEXTURE_RESIDENCY", &cause.to_string()))?;
+        #[cfg(not(target_os = "emscripten"))]
         crate::asset_filter::register(&self.output, self.canvas, &mut commands, original_len)?;
         let mut mapped = Vec::with_capacity(commands.len() + 4);
         // The viewport is a raster-space boundary. Push it while the command

@@ -1,5 +1,6 @@
 mod configuration;
 pub use configuration::*;
+#[cfg(not(target_os = "emscripten"))]
 mod asset_filter;
 mod audio;
 mod movie;

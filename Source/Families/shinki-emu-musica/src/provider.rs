@@ -1,20 +1,25 @@
+#[cfg(not(target_os = "emscripten"))]
 pub(crate) use crate::session::lease::SessionLease;
+#[cfg(not(target_os = "emscripten"))]
 use crate::session::types::{OpenRequest, OpenResponse};
+#[cfg(not(target_os = "emscripten"))]
 use crate::{
-    MusicaVm, ScriptEncoding,
+    MusicaVm,
     profile::mount_musica_with_resources,
-    scene::{Scene, core_error, error},
+    scene::{Scene, core_error},
     session::MusicaSession,
 };
+use crate::{ScriptEncoding, scene::error};
 use shinki_emu_musica_keys::MUSICA_KEY_FILE;
+#[cfg(not(target_os = "emscripten"))]
 use shinki_emu_sdk::gpu_scene::{GpuSceneHost, SceneOutput, SceneRequirements};
 use shinki_emu_sdk::runtime::*;
-use std::{
-    path::{Component, Path},
-    sync::Arc,
-};
+use std::path::{Component, Path};
+#[cfg(not(target_os = "emscripten"))]
+use std::sync::Arc;
 #[derive(Default)]
 pub(crate) struct MusicaProvider {
+    #[cfg(not(target_os = "emscripten"))]
     gpu_instance: Option<wgpu::Instance>,
 }
 pub(crate) const FAMILY_ID: &str = "musica";
@@ -280,6 +285,7 @@ pub(crate) struct MusicaOpen {
     pub session: Box<MusicaSession>,
 }
 #[cfg(test)]
+#[cfg(not(target_os = "emscripten"))]
 impl MusicaProvider {
     pub(crate) fn probe(&self, request: ProbeRequest) -> SessionResult<Option<ProbeReport>> {
         request.validate()?;
@@ -307,6 +313,7 @@ impl MusicaProvider {
         })
     }
 }
+#[cfg(not(target_os = "emscripten"))]
 impl MusicaProvider {
     #[cfg(test)]
     pub(crate) fn with_gpu_instance(instance: wgpu::Instance) -> Self {
