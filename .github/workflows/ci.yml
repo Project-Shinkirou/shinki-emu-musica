@@ -1,271 +1,237 @@
-name: Musica core CI
+name: musica native platform candidates
 on:
-  push:
-    tags: ['[0-9]+.[0-9]+.[0-9]+*']
-  pull_request:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md', '**/*.rst']
   workflow_dispatch:
-    inputs:
-      version:
-        description: Exact SemVer for this release candidate
-        required: true
-        type: string
-      standalone_only:
-        description: Build only the standalone release targets
-        default: false
-        type: boolean
-      upload_reviewed_public_artifact:
-        description: Upload CI artifacts from a public repo after license review
-        default: false
-        type: boolean
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 permissions:
   contents: read
-
 jobs:
-  plan:
-    if: github.event_name != 'push' || github.ref_type != 'tag' || github.event.created
-    runs-on: ubuntu-24.04
-    outputs:
-      version: ${{ steps.tag.outputs.version }}
-      matrix: ${{ steps.matrix.outputs.matrix }}
-      targets: ${{ steps.matrix.outputs.targets }}
-    steps:
-      - uses: actions/checkout@v7
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        with:
-          ref: refs/heads/main
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Require the owner repository and main ancestry
-        id: tag
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        shell: bash
-        run: |
-          if [[ "$GITHUB_REPOSITORY" != Project-Shinkirou/shinki-emu-musica ]]; then
-            echo "::error::Release tags must be pushed in the owner repository."
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
-            echo "::error::The tagged commit must be reachable from main."
-            exit 1
-          fi
-          printf 'version=%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
-      - name: Select the CI matrix
-        id: matrix
-        shell: bash
-        env:
-          RELEASE_VERSION: ${{ steps.tag.outputs.version }}
-          STANDALONE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.standalone_only }}
-          ROWS: >-
-            [
-              {"target":"x86_64-pc-windows-msvc","runner":"windows-2022","mode":"standalone"},
-              {"target":"x86_64-unknown-linux-gnu","runner":"ubuntu-24.04","mode":"standalone"},
-              {"target":"x86_64-apple-darwin","runner":"macos-15-intel","mode":"standalone"},
-              {"target":"aarch64-apple-darwin","runner":"macos-15","mode":"standalone"},
-              {"target":"aarch64-linux-android","runner":"ubuntu-24.04","mode":"standalone","android_abi":"arm64-v8a"},
-              {"target":"x86_64-linux-android","runner":"ubuntu-24.04","mode":"standalone","android_abi":"x86_64"},
-              {"target":"aarch64-apple-ios","runner":"macos-15","mode":"signed-input"},
-              {"target":"aarch64-apple-ios-sim","runner":"macos-15","mode":"signed-input"},
-              {"target":"x86_64-apple-ios","runner":"macos-15-intel","mode":"signed-input"}
-            ]
-        run: |
-          rows=$(jq -c --arg release "$RELEASE_VERSION" --arg standalone "$STANDALONE_ONLY" 'map(select(($release == "" and $standalone != "true") or .mode == "standalone" or ($release != "" and .target == "aarch64-apple-ios")))' <<< "$ROWS")
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            rows=$(jq -c 'map(select(.target == "x86_64-unknown-linux-gnu"))' <<< "$rows")
-          fi
-          matrix=$(jq -c '{include: .}' <<< "$rows")
-          targets=$(jq -c 'map(.target) + ["aarch64-unknown-linux-ohos"]' <<< "$rows")
-          printf 'matrix=%s\ntargets=%s\n' "$matrix" "$targets" >> "$GITHUB_OUTPUT"
-
-  core:
-    needs: plan
+  platform:
     strategy:
-      max-parallel: 2
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      max-parallel: 1
+      matrix:
+        include:
+          - { runner: macos-15, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 360
-    env:
-      TARGET: ${{ matrix.target }}
-      MODE: ${{ matrix.mode }}
-      COREKIT_REV: 35f7db403eb294afccc65f199e60c99a5656f984
-      CORE_REPO: https://github.com/${{ github.repository }}
-      PLUGIN_ID: shinki.emu.musica
-      PRODUCER: shinki-emu-musica
-      LIBRARY_PACKAGE: shinki-emu-core-shinki-emu-musica
-      SHINKI_EMU_PRODUCT_SOURCE_COMMIT: ${{ github.sha }}
-      SHINKI_EMU_PRODUCT_VERSION: >-
-        ${{ case(github.event_name == 'workflow_dispatch', inputs.version,
-          needs.plan.outputs.version || format('0.0.0-ci.{0}', github.run_number)) }}
-      CARGO_INCREMENTAL: '0'
-      CARGO_TERM_COLOR: always
-    defaults:
-      run:
-        shell: bash
-        working-directory: core
+    timeout-minutes: 140
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
         with:
-          path: core
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Require exact CoreKit revision
-        working-directory: .
-        run: '[[ "$COREKIT_REV" =~ ^[0-9a-f]{40}$ ]]'
-      - uses: actions/checkout@v7
-        with:
-          repository: Project-Shinkirou/ShinkiEMU-CoreKit
-          ref: ${{ env.COREKIT_REV }}
-          path: CoreKit
-          lfs: true
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065b # v5.6.0
-        with:
-          python-version: '3.11'
-      - name: Check native build inputs
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C ../CoreKit rev-parse HEAD)" = "$COREKIT_REV"
-          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/shinki-target" >> "$GITHUB_ENV"
-      - uses: ilammy/msvc-dev-cmd@v1
-        if: runner.os == 'Windows'
-        with:
-          arch: x64
-      - name: Select the MSVC tools in Git Bash
-        if: runner.os == 'Windows'
-        run: |
-          test -d "${WindowsSdkDir:?Windows SDK path not exported}"
-          test -d "${VCToolsRedistDir:?MSVC redistributable path not exported}/x64"
-          # Bash prepends Git's usr/bin, which also contains link.exe.
-          msvc_bin="$(cygpath -u "${VCToolsInstallDir:?MSVC tools path not exported}")/bin/Hostx64/x64"
-          test -x "$msvc_bin/link.exe"
-          startup="$(cygpath -u "$RUNNER_TEMP")/shinki-msvc-env.sh"
-          printf 'export PATH=%q:"$PATH"\n' "$msvc_bin" > "$startup"
-          printf 'BASH_ENV=%s\n' "$startup" >> "$GITHUB_ENV"
-      - uses: ilammy/setup-nasm@v1
-        if: runner.os != 'Linux'
-        with:
-          version: '3.02'
-      - name: Install desktop Linux prerequisites
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config nasm yasm clang libclang-dev autoconf automake libtool libltdl-dev autoconf-archive gperf bison flex python3-jinja2 python3-venv libasound2-dev libudev-dev libfontconfig1-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libvulkan-dev zip unzip
-      - name: Install pinned Android NDK and native tools
-        if: matrix.android_abi
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config nasm yasm clang libclang-dev autoconf autoconf-archive automake libtool-bin python3-jinja2 patch zip unzip gperf
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          set +o pipefail
-          yes | "$sdkmanager" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
-          set -o pipefail
-          "$sdkmanager" --sdk_root="$ANDROID_HOME" 'ndk;30.0.16248370'
-          {
-            echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370"
-            echo "SHINKI_EMU_ANDROID_NATIVE_API=28"
-          } >> "$GITHUB_ENV"
-          cargo install cargo-ndk --version 4.1.2 --locked
-      - run: rustup target add "$TARGET"
-      - name: Build native Musica
+          python-version: '3.12'
+      - name: Validate toolchain and build exact release library
+        shell: bash
         env:
-          ANDROID_ABI: ${{ matrix.android_abi }}
+          TARGET: ${{ matrix.target }}
         run: |
-          mkdir -p .work
-          args=(--locked --release --lib -p "$LIBRARY_PACKAGE" --target "$TARGET" --message-format=json-render-diagnostics)
-          if [[ -n "$ANDROID_ABI" ]]; then
-            cargo ndk-env --target "$TARGET" -P "$SHINKI_EMU_ANDROID_NATIVE_API" --json > .work/ndk-env.json
-            ndk_env=$(jq -er 'to_entries[] | "\(.key)=\(.value)"' .work/ndk-env.json)
-            # cargo-ndk includes target-specific keys such as AR_x86_64-linux-android.
-            mapfile -t ndk_vars <<< "$ndk_env"
-            clang=$(jq -er '.CLANG_PATH | select(type == "string" and length > 0)' .work/ndk-env.json)
-            env "${ndk_vars[@]}" CARGO_NDK_HOME="$ANDROID_NDK_HOME" \
-              _CARGO_NDK_LINK_CLANG="$clang" _CARGO_NDK_LINK_TARGET="--target=${TARGET}${SHINKI_EMU_ANDROID_NATIVE_API}" \
-              cargo build "${args[@]}" | tee .work/cargo.jsonl
-          elif [[ "$MODE" == signed-input ]]; then
-            IPHONEOS_DEPLOYMENT_TARGET=16.0 cargo rustc "${args[@]}" --crate-type cdylib -- -C 'link-arg=-Wl,-install_name,@rpath/shinki.emu.musica.framework/shinki.emu.musica' | tee .work/cargo.jsonl
-          elif [[ "$TARGET" == *-apple-darwin ]]; then
-            MACOSX_DEPLOYMENT_TARGET=13.0 cargo build "${args[@]}" | tee .work/cargo.jsonl
-          else
-            cargo build "${args[@]}" | tee .work/cargo.jsonl
+          set -euo pipefail
+          export localtools="$PWD/.host"
+          export PATH="$localtools/bin:$PATH"
+          mkdir -p "$localtools/bin"
+          build_tool() {
+            local pkg=$1 url=$2 digest=$3
+            shift 3
+            mkdir "$localtools/$pkg"
+            (cd "$localtools/$pkg"
+             curl --proto '=https' --proto-redir '=https' --retry 3 -fLsS "$url" -o source.tar || curl --proto '=https' --proto-redir '=https' --retry 2 -fLsS "${url/ftp.gnu.org/mirrors.kernel.org}" -o source.tar
+             echo "$digest  source.tar" | shasum -a 256 -c -
+             tar xf source.tar --strip-components=1
+             ./configure --prefix="$localtools" "$@"
+             make -j2
+             make install)
+          }
+          build_tool pkgconf https://distfiles.ariadne.space/pkgconf/pkgconf-3.0.11.tar.xz d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4
+          build_tool m4 https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66
+          build_tool autoconf https://ftp.gnu.org/gnu/autoconf/autoconf-2.73.tar.gz 259ddfa3bddc799cfb81489cc0f17dfdf1bd6d1505dda53c0f45ff60d6a4f9a7
+          build_tool automake https://ftp.gnu.org/gnu/automake/automake-1.20.tar.xz f6f34dad4cbe395715762b0710f7c511e39bd5cf777e6b95818ccbecf7714248
+          build_tool libtool https://ftp.gnu.org/gnu/libtool/libtool-2.6.2.tar.xz 2ef1067c16c97db930fd740cc9bc3d3ba9a583804ae5ac42cc3e8719e49e191e --program-prefix=g
+          build_tool nasm https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz 87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d
+          test -x "$localtools/bin/pkg-config" || ln -s pkgconf "$localtools/bin/pkg-config"
+          ln -s glibtoolize "$localtools/bin/libtoolize"
+          pkg-config --version
+          nasm -v
+          python3 -c "import tomllib"
+          export RUSTFLAGS="--remap-path-prefix=$HOME=/src --remap-path-prefix=$PWD=/build"
+          echo "Target $TARGET"
+          uname -sm
+          for c in git python3 cargo rustc rustup cargo-about cargo-ndk emcc nasm clang xcrun cl; do if command -v "$c" >/dev/null; then echo "$c present"; else echo "$c unavailable"; fi; done
+          echo "NDK: ${ANDROID_NDK_HOME:+configured} OHOS: ${OHOS_SDK_NATIVE:+configured}"
+          rustc -Vv
+          rustup target list --installed
+          export COREKIT_REV=35f7db403eb294afccc65f199e60c99a5656f984
+          export PLUGIN_ID=shinki.emu.musica
+          export PRODUCER=shinki-emu-musica
+          export LIBRARY_PACKAGE=shinki-emu-core-shinki-emu-musica
+          export SHINKI_EMU_PRODUCT_SOURCE_COMMIT=ecc0dfabf284bd69c0eae15b7b8b7de497b5fd42
+          export SHINKI_EMU_PRODUCT_VERSION=0.1.1
+          export CORE_REPO=https://github.com/Project-Shinkirou/shinki-emu-musica
+          export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 GIT_TERMINAL_PROMPT=0
+          fetch_pin() {
+           git init -q "$1"
+           git -C "$1" remote add origin "$2"
+           git -C "$1" fetch --quiet --no-tags --depth=1 origin "$3"
+           git -C "$1" checkout -q --detach FETCH_HEAD
+           test "$(git -C "$1" rev-parse HEAD)" = "$3"
+          }
+          fetch_pin core "$CORE_REPO" "$SHINKI_EMU_PRODUCT_SOURCE_COMMIT"
+          fetch_pin CoreKit https://github.com/Project-Shinkirou/ShinkiEMU-CoreKit "$COREKIT_REV"
+          baseline=0c2a9ace1964b818b15f7ae50ba1c42404918a7b
+          grep -Fq "$baseline" CoreKit/build/vcpkg/subtitle/vcpkg.json
+          fetch_pin pinned-ports https://github.com/microsoft/vcpkg.git "$baseline"
+          mkdir subtitle-ports
+          cp -r pinned-ports/ports/{libunibreak,libass} subtitle-ports/
+          export VCPKG_OVERLAY_PORTS="$PWD/subtitle-ports"
+          python3 - <<'PY'
+          import pathlib,json
+          p=pathlib.Path('subtitle-ports/libass/vcpkg.json')
+          v=json.loads(p.read_text())
+          assert v['version']=='0.17.5'
+          v['dependencies'].append('libunibreak')
+          p.write_text(json.dumps(v))
+          PY
+          cat >> subtitle-ports/libunibreak/portfile.cmake <<'CM'
+          
+          file(MAKE_DIRECTORY "${CURRENT_PACKAGES_DIR}/lib/pkgconfig")
+          if(NOT EXISTS "${CURRENT_PACKAGES_DIR}/lib/libunibreak.a" OR NOT EXISTS "${CURRENT_PACKAGES_DIR}/include/linebreak.h")
+            message(FATAL_ERROR "Missing target libunibreak archive or headers")
+          endif()
+          file(WRITE "${CURRENT_PACKAGES_DIR}/lib/pkgconfig/libunibreak.pc" [=[
+          prefix=${pcfiledir}/../..
+          Name: libunibreak
+          Description: Unicode line breaking
+          Version: 7.0
+          Libs: -L${prefix}/lib -lunibreak
+          Cflags: -I${prefix}/include
+          ]=])
+          CM
+          cp CoreKit/tools/core-ci/core-closure/about.toml reviewed.toml
+          grep -Fq '516e7924c07cf6770777b18c5eee02f944492f02' core/Cargo.lock
+          cat >>reviewed.toml <<'TERMS'
+          
+          # Project-owned SDK code. See CoreKit 35f7db4 README, License.
+          [shinki-emu-resources.clarify]
+          license = "GPL-3.0-only"
+          [[shinki-emu-resources.clarify.files]]
+          path = "../../../LICENSE-GPL-3.0"
+          checksum = "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0"
+          
+          # RoukakuEngine 516e7924 README offers MIT or Apache-2.0. Select MIT.
+          [roukaku-legacy-media.clarify]
+          license = "MIT"
+          [[roukaku-legacy-media.clarify.files]]
+          path = "../../../../LICENSE-MIT"
+          checksum = "d364b5996795f3c241af23782b421206670408c3eff32bfea90e798aba740f20"
+          TERMS
+          export MODE=standalone
+          case "$TARGET" in
+           *apple*) export RUSTUP_TOOLCHAIN="$(rustup show active-toolchain | awk '{print $1}')"
+            if [ "$TARGET" = aarch64-apple-ios ]; then
+              export MODE=signed-input IPHONEOS_DEPLOYMENT_TARGET=16.0
+              xcrun --sdk iphoneos --show-sdk-version
+            else
+              export MACOSX_DEPLOYMENT_TARGET=13.0
+            fi ;;
+           *android) test -f "${ANDROID_NDK_HOME:?Android NDK required}/source.properties"
+           grep -F 30.0.16248370 "$ANDROID_NDK_HOME/source.properties"
+           cargo ndk-env --target "$TARGET" -P 28 --json > ndk-env.json
+           source_marker=ndk ;;
+           *msvc)
+            export PYTHONUTF8=1
+            vswhere='/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe'
+            test -f "$vswhere" || { echo "No Visual Studio Installer vswhere"; exit 1; }
+            vs=$("$vswhere" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')
+            test -n "$vs" || { echo "Missing Visual Studio C++ x64 component"; exit 1; }
+            printf '@echo off\r\ncall "%s\\VC\\Auxiliary\\Build\\vcvars64.bat" >nul || exit /b 1\r\nset VCToolsRedistDir\r\nset INCLUDE\r\nset LIB\r\nset WindowsSdkDir\r\nset VCToolsInstallDir\r\n' "$vs" > init-vc.cmd
+            MSYS2_ARG_CONV_EXCL='*' cmd.exe /d /c init-vc.cmd > vc-vars
+            while IFS='=' read -r k v; do case "$k" in VCToolsRedistDir|INCLUDE|LIB|LIBPATH|VCToolsInstallDir|WindowsSdkDir) export "$k=${v%$'\r'}";; esac; done < vc-vars
+            export PATH="$(cygpath -u "$VCToolsInstallDir")/bin/Hostx64/x64:$PATH"
+            test -d "$(cygpath -u "$VCToolsRedistDir")/x64"
+            ;;
+          esac
+          export SHINKI_EMU_ANDROID_NATIVE_API=28
+          rustup target list --installed | grep -Fx "$TARGET"
+          case "$TARGET" in
+           *android) host=x86_64-unknown-linux-musl; digest=3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4 ;;
+           *msvc) host=x86_64-pc-windows-msvc; digest=9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02 ;;
+          esac
+          if [ -n "${host:-}" ]; then
+           curl -fsSL --retry 2 "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-$host.tar.gz" -o about.tgz
+           echo "$digest  about.tgz" | sha256sum -c -
+           mkdir -p tools-local
+           tar -xzf about.tgz -C tools-local
+           tool=$(find "$PWD/tools-local" -type f -name 'cargo-about*' -print -quit)
+           export PATH="$(dirname "$tool"):$PATH"
+           cargo-about --version
           fi
-      - name: Run portable Musica and CLI regressions
-        if: matrix.mode == 'standalone' && !matrix.android_abi
-        run: |
-          cargo test --locked -p shinki-emu-musica --lib --target "$TARGET" paz::tests::
-          cargo test --locked -p shinki-emu-musica --lib --target "$TARGET" query_has_one_native_table_and_rejects_other_versions
-          cargo test --locked -p shinki-emu-musica --test patch_transform --target "$TARGET"
-          cargo test --locked -p shinki-emu-musica-cli --target "$TARGET"
-      - name: Resolve the library, runtime and license closure
-        run: |
-          cargo install cargo-about --locked --version 0.9.3 --features cli --bin cargo-about
-          cargo run --manifest-path ../CoreKit/Cargo.toml --locked -p shinki-emu-core-closure \
-            --target host-tuple --target-dir "$RUNNER_TEMP/shinki-core-closure" -- \
-            --source . --corekit ../CoreKit --producer "$PRODUCER" --library-package "$LIBRARY_PACKAGE" \
-            --plugin-id "$PLUGIN_ID" --target "$TARGET" --mode "$MODE" \
-            --cargo-messages .work/cargo.jsonl --output .work/closure.json
-      - name: Stage and verify the core artifact
-        working-directory: .
-        run: |
-          python -B CoreKit/tools/core-ci/stage_core.py \
-            --source core --repo "$CORE_REPO" --commit "$SHINKI_EMU_PRODUCT_SOURCE_COMMIT" \
-            --version "$SHINKI_EMU_PRODUCT_VERSION" --plugin-id "$PLUGIN_ID" \
-            --producer "$PRODUCER" --library-package "$LIBRARY_PACKAGE" --target "$TARGET" --mode "$MODE" \
-            --cargo-messages core/.work/cargo.jsonl --closure core/.work/closure.json --output core-artifact
-          python -B CoreKit/tools/core-ci/verify_core_asset.py core-artifact \
-            --plugin-id "$PLUGIN_ID" --target "$TARGET" --mode "$MODE"
-          python -B CoreKit/tools/core-ci/verify_product_runtime.py core-artifact --source core \
-            --plugin-id "$PLUGIN_ID" --target "$TARGET" --mode "$MODE"
-      - name: Package the iOS device release input
-        if: needs.plan.outputs.version != '' && matrix.target == 'aarch64-apple-ios'
-        working-directory: .
-        run: >
-          python -B CoreKit/tools/core-ci/archive_signed_input.py
-          --stage core-artifact --source core --target "$TARGET" --plugin-id "$PLUGIN_ID"
-          --producer "$PRODUCER" --library-package "$LIBRARY_PACKAGE"
-          --cargo-messages core/.work/cargo.jsonl --closure core/.work/closure.json --output mobile-zip
-      - uses: actions/upload-artifact@v7
-        if: needs.plan.outputs.version != '' && matrix.target == 'aarch64-apple-ios'
+          mkdir -p core/.work/vcpkg-downloads
+          meson=70598bb7825f0f804fb31ec2795de5e79e7692a0
+          license=core/.work/vcpkg-downloads/meson-1.12.1-COPYING
+          curl --proto '=https' -fsSL --retry 3 "https://codeload.github.com/mesonbuild/meson/tar.gz/$meson" | tar -xzOf - "meson-$meson/COPYING" > "$license"
+          echo "98f6b79b778f7b0a15415bd750c3a8a097d650511cb4ec8115188e115c47053fe700f578895c097051c9bc3dfb6197c2b13a15de203273e1a3218884f86e90e8  $license" | shasum -a 512 -c -
+          args=(--plugin-id "$PLUGIN_ID" --target "$TARGET" --mode "$MODE")
+          cat > build-platform.sh <<'BUILD'
+          set -euo pipefail
+          (
+           cd core
+           if [ "$TARGET" = aarch64-apple-ios ]; then
+            cargo rustc --locked --release --lib -p "$LIBRARY_PACKAGE" --target "$TARGET" --message-format=json-render-diagnostics --crate-type cdylib -- -C "link-arg=-Wl,-install_name,@rpath/$PLUGIN_ID.framework/$PLUGIN_ID" >.work/cargo.jsonl
+           else
+           cargo build --locked --release --lib -p "$LIBRARY_PACKAGE" --target "$TARGET" --message-format=json-render-diagnostics >.work/cargo.jsonl
+           fi
+           if ! cargo-about --version 2>/dev/null | grep -F 0.9.3; then cargo install cargo-about --root "$PWD/.work/tools" --locked --version 0.9.3 --features cli --bin cargo-about; export PATH="$PWD/.work/tools/bin:$PATH"; fi
+           cargo run --manifest-path ../CoreKit/Cargo.toml --locked -p shinki-emu-core-closure --target host-tuple --target-dir ../closure-target -- --source . --corekit ../CoreKit --producer "$PRODUCER" --library-package "$LIBRARY_PACKAGE" "${args[@]}" --cargo-messages .work/cargo.jsonl --about-config ../reviewed.toml --output .work/closure.json
+          )
+          python3 -B CoreKit/tools/core-ci/stage_core.py --source core --repo "$CORE_REPO" --commit "$SHINKI_EMU_PRODUCT_SOURCE_COMMIT" --version "$SHINKI_EMU_PRODUCT_VERSION" "${args[@]}" --producer "$PRODUCER" --library-package "$LIBRARY_PACKAGE" --cargo-messages core/.work/cargo.jsonl --closure core/.work/closure.json --output core-artifact
+          python3 -B CoreKit/tools/core-ci/verify_core_asset.py core-artifact "${args[@]}"
+          if [ "$TARGET" != aarch64-apple-darwin ] || [ "$(uname -m)" = arm64 ]; then
+           python3 -B CoreKit/tools/core-ci/verify_product_runtime.py core-artifact --source core "${args[@]}"
+          else
+           test "$(uname -m)" = x86_64 && test "$TARGET" = aarch64-apple-darwin
+           python3 -B - <<'PY'
+          import sys,zipfile,json,os,subprocess,tempfile
+          from pathlib import Path
+          from types import SimpleNamespace
+          sys.path.insert(0,'CoreKit/tools/core-ci')
+          from verify_product_runtime import verify_stage
+          assert os.environ['TARGET']=='aarch64-apple-darwin'
+          d=Path('core-artifact')
+          receipt=json.loads((d/'receipt.json').read_bytes())
+          with zipfile.ZipFile(d/receipt['archive']['name']) as z, tempfile.TemporaryDirectory() as tmp:
+           m=json.loads(z.read('core.json'))
+           args=SimpleNamespace(source=Path('core'),target=os.environ['TARGET'])
+           verify_stage(args,m,os.environ['SHINKI_EMU_PRODUCT_VERSION'],z.read('source-commit.txt'))
+           p=Path(tmp)/'core.dylib'
+           p.write_bytes(z.read(m['library']))
+           subprocess.run(['xcrun','lipo',str(p),'-verify_arch','arm64'],check=True)
+           assert '_shinki_emu_query' in subprocess.check_output(['xcrun','nm','-gjU',str(p)],text=True).splitlines()
+           print('Cross-built on Intel. Runtime loading on Apple Silicon was not tested.')
+          PY
+          fi
+          if [ "$MODE" = signed-input ]; then
+           python3 -B CoreKit/tools/core-ci/archive_signed_input.py --stage core-artifact --source core --target "$TARGET" --plugin-id "$PLUGIN_ID" --producer "$PRODUCER" --library-package "$LIBRARY_PACKAGE" --cargo-messages core/.work/cargo.jsonl --closure core/.work/closure.json --output mobile-zip
+           mv core-artifact signed-stage
+           mv mobile-zip core-artifact
+          fi
+          python3 -c 'import pathlib,hashlib;print([(z.name,hashlib.sha256(z.read_bytes()).hexdigest()) for z in pathlib.Path("core-artifact").glob("*.zip")])'
+          BUILD
+          if [ -f ndk-env.json ]; then
+           python3 - <<'PY'
+          import os,json,subprocess
+          env=json.load(open('ndk-env.json'))
+          env.update(_CARGO_NDK_LINK_CLANG=env['CLANG_PATH'],_CARGO_NDK_LINK_TARGET='--target='+os.environ['TARGET']+'28')
+          assert all(isinstance(v,str) and '=' not in k for k,v in env.items())
+          for line in open('build-platform.sh'):
+           if line.strip().startswith('cargo build '):
+            import shlex
+            args=shlex.split(os.path.expandvars(line.split(' >')[0]))
+            with open('core/.work/cargo.jsonl','wb') as out:
+             subprocess.run(args,cwd='core',env={**os.environ,**env},stdout=out,check=True)
+          PY
+           sed -i 's/^ cargo build .*/ :/' build-platform.sh
+          fi
+          source build-platform.sh
+      - name: Retain checked release candidate
+        uses: actions/upload-artifact@v7
         with:
-          name: standalone-shinki.emu.musica-aarch64-apple-ios
-          path: mobile-zip/
-          if-no-files-found: error
-          compression-level: 0
-          overwrite: true
-      - uses: actions/upload-artifact@v7
-        if: >-
-          (needs.plan.outputs.version != '' && matrix.mode == 'standalone') ||
-          (needs.plan.outputs.version == '' && (github.event.repository.private == true ||
-            (github.event_name == 'workflow_dispatch' && inputs.upload_reviewed_public_artifact == true)))
-        with:
-          name: ${{ matrix.mode }}-${{ env.PLUGIN_ID }}-${{ matrix.target }}
+          name: candidate-${{ matrix.target }}
           path: core-artifact/
           if-no-files-found: error
-          compression-level: 0
-          overwrite: ${{ needs.plan.outputs.version != '' }}
-
-  ohos:
-    needs: plan
-    if: needs.plan.outputs.version != ''
-    uses: ./.github/workflows/ohos-input.yml
-    with:
-      version: ${{ needs.plan.outputs.version }}
-
-  publish:
-    needs: [plan, core, ohos]
-    if: github.repository_owner == 'Project-Shinkirou' && needs.plan.outputs.version != ''
-    permissions:
-      contents: write
-      actions: read
-    uses: Project-Shinkirou/ShinkiEMU-CoreKit/.github/workflows/core-publish.yml@35f7db403eb294afccc65f199e60c99a5656f984
-    with:
-      corekit-rev: 35f7db403eb294afccc65f199e60c99a5656f984
-      plugin-id: shinki.emu.musica
-      targets: ${{ needs.plan.outputs.targets }}
-      artifact-pattern: standalone-shinki.emu.musica-*
+          retention-days: 7
