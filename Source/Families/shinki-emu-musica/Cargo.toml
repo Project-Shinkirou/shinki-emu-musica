@@ -17,7 +17,7 @@ ffmpeg-vcpkg = ["shinki-emu-sdk/video", "shinki-emu-sdk/subtitle"]
 dynamic-plugin-export = ["dep:jni"]
 
 [dependencies]
-roukaku-legacy-media = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "516e7924c07cf6770777b18c5eee02f944492f02" }
+roukaku-legacy-media = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "ff990a944414a4a518163dea42ac31315f1ade55" }
 shinki-emu-abi = { workspace = true, features = ["diagnostic-bridge"] }
 shinki-emu-sdk = { workspace = true, features = ["storage", "audio", "runtime", "gpu-render"] }
 roukaku-platform = { workspace = true }
