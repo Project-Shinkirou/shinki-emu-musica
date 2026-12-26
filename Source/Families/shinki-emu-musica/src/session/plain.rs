@@ -150,14 +150,7 @@ pub(crate) fn load_script(
     let bytes = crate::script_loader::expand(uri, &mut |name| {
         read_asset(assets, name, crate::script_loader::MAX_SCRIPT_BYTES as u64).map(|v| v.to_vec())
     })?;
-    let encoding = ScriptEncoding::detect(&bytes, primary);
-    let script =
-        crate::parse_sc_with_encoding(&bytes, &crate::ScOpcodeCatalog::observed_musica(), encoding)
-            .map_err(|_| error("SHINKI_EMU_MUSICA_SCRIPT", "script cannot be parsed"))?;
-    Ok(LoadedScript {
-        hash: roukaku_core::Hash256::from_sha256(&bytes),
-        script,
-    })
+    LoadedScript::parse(&bytes, primary)
 }
 
 // The save grant is bounded. A short read is
@@ -198,8 +191,7 @@ pub(crate) fn prepare(
     })?;
     let loaded = load_script(&archive, URI, ScriptEncoding::ShiftJis)?;
     let primary_encoding = loaded.script.encoding;
-    let mut vm = crate::MusicaVm::new(URI.into(), loaded.hash, loaded.script, 1)
-        .map_err(|_| error("SHINKI_EMU_MUSICA_SCRIPT", "invalid entry script"))?;
+    let mut vm = loaded.into_vm(URI.into(), 1)?;
     let mut native = SessionFiles::open(files)?;
     native.restore_progress(&mut vm)?;
     let mut config = vm.config().clone();

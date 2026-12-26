@@ -2,14 +2,13 @@
 pub(crate) use crate::session::lease::SessionLease;
 #[cfg(not(target_os = "emscripten"))]
 use crate::session::types::{OpenRequest, OpenResponse};
+use crate::{ScriptEncoding, scene::error};
 #[cfg(not(target_os = "emscripten"))]
 use crate::{
-    MusicaVm,
     profile::mount_musica_with_resources,
     scene::{Scene, core_error},
     session::MusicaSession,
 };
-use crate::{ScriptEncoding, scene::error};
 use shinki_emu_musica_keys::MUSICA_KEY_FILE;
 #[cfg(not(target_os = "emscripten"))]
 use shinki_emu_sdk::gpu_scene::{GpuSceneHost, SceneOutput, SceneRequirements};
@@ -481,8 +480,7 @@ impl MusicaProvider {
             service.check_cancelled()?;
         }
         let encoding = loaded.script.encoding;
-        let mut vm = MusicaVm::new(uri, loaded.hash, loaded.script, 0)
-            .map_err(|_| error("SHINKI_EMU_MUSICA_VM", "entry script cannot be initialized"))?;
+        let mut vm = loaded.into_vm(uri, 0)?;
         vm.set_name_resources(archive.name_resources.clone());
         let frontend = get("frontend")?;
         if title_launch {

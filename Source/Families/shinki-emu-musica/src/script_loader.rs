@@ -20,27 +20,41 @@ pub(crate) fn load_script(
     primary: ScriptEncoding,
 ) -> SessionResult<LoadedScript> {
     let bytes = read_expanded_script(archive, uri)?;
-    let encoding = ScriptEncoding::detect(&bytes, primary);
-    let script = parse_sc_with_encoding(&bytes, &ScOpcodeCatalog::observed_musica(), encoding)
-        .map_err(|_| {
-            tracing::debug!(event = "shinki.emu.musica.script.parse_failed");
-            error("SHINKI_EMU_MUSICA_SCRIPT", "script cannot be parsed")
-        })?;
-    let hash = if let Some(names) = &archive.name_resources {
+    let mut loaded = LoadedScript::parse(&bytes, primary)?;
+    if let Some(names) = &archive.name_resources {
         use sha2::{Digest, Sha256};
         let mut hash = Sha256::new();
-        hash.update(Hash256::from_sha256(&bytes).as_bytes());
+        hash.update(loaded.hash.as_bytes());
         hash.update(names.unknown.as_bytes());
         hash.update([0]);
         hash.update(names.history_unknown.as_bytes());
         if let Some(identity) = names.resource_identity {
             hash.update(identity.as_bytes());
         }
-        Hash256::from_bytes(hash.finalize().into())
-    } else {
-        Hash256::from_sha256(&bytes)
-    };
-    Ok(LoadedScript { hash, script })
+        loaded.hash = Hash256::from_bytes(hash.finalize().into());
+    }
+    Ok(loaded)
+}
+
+impl LoadedScript {
+    pub(crate) fn parse(bytes: &[u8], primary: ScriptEncoding) -> SessionResult<Self> {
+        let encoding = ScriptEncoding::detect(bytes, primary);
+        let script = parse_sc_with_encoding(bytes, &ScOpcodeCatalog::observed_musica(), encoding)
+            .map_err(|_| {
+            tracing::debug!(event = "shinki.emu.musica.script.parse_failed");
+            error("SHINKI_EMU_MUSICA_SCRIPT", "script cannot be parsed")
+        })?;
+        Ok(Self {
+            hash: Hash256::from_sha256(bytes),
+            script,
+        })
+    }
+
+    // Saves validate the original session seed. Keep each provider's established value.
+    pub(crate) fn into_vm(self, uri: String, seed: u64) -> SessionResult<crate::MusicaVm> {
+        crate::MusicaVm::new(uri, self.hash, self.script, seed)
+            .map_err(|_| error("SHINKI_EMU_MUSICA_VM", "entry script cannot be initialized"))
+    }
 }
 
 /// Reads through the same bounded loose/PAZ/include pipeline as native playback.
@@ -285,6 +299,17 @@ fn include_target(line: &[u8]) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn entry_preserves_script_identity_and_provider_seed() {
+        let bytes = b".message 1 hello\n.end\n";
+        for seed in [0, 1] {
+            let entry = LoadedScript::parse(bytes, ScriptEncoding::ShiftJis).unwrap();
+            let vm = entry.into_vm("musica:/scr/start.sc".into(), seed).unwrap();
+            assert_eq!(vm.state().script_hash, Hash256::from_sha256(bytes));
+            assert_eq!(vm.state().session_seed, seed);
+        }
+    }
+
     #[test]
     fn mounted_aliases_and_loose_include_precedence_keep_native_roles() {
         let root = tempfile::tempdir().unwrap();
