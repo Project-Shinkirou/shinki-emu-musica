@@ -1,1 +1,3 @@
 Assets/Fonts/*.ttf binary
+web/*.js text eol=lf
+web/*.json text eol=lf
