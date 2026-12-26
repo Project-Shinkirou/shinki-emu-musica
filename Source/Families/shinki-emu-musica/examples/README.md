@@ -27,7 +27,9 @@ test artifacts outside production feeds.
 Web opens an authored loose scr/start.sc project via FileTreeV1.
 It indexes scr, bg, st, sys, se, bgm and voice case-insensitively and
 reads individual files on demand (64 MiB limit). The 1280x720 CPU renderer
-supports glyphs and basic sprites. Video and commercial content are unverified.
+supports glyphs and basic sprites. Loose ANI and SQZ files use the native
+scene decoders. The Worker checks first-frame pixels for both formats via
+a case-insensitive script include and checks the missing-entry diagnostic. Video and commercial content are unverified.
 
     python web/build.py --debug
     python Source/Families/shinki-emu-musica/examples/plain_browser.py web PATH_TO_MANAGER/core-loader.js

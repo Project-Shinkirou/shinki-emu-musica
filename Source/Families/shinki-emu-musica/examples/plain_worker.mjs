@@ -29,6 +29,23 @@ const brush = background.getContext('2d')
 brush.fillStyle = '#003366'
 brush.fillRect(0,0,1280,720)
 const bg = new File([await background.convertToBlob()], 'BG.png')
+// Uncompressed ANI and zlib SQZ use the native scene decoders. Feed the
+// same BGRA pixels through both to catch channel order and path issues.
+async function nativePicture(ext) {
+  const pixels = new Uint8Array(16*16*4)
+  for(let i=0;i<pixels.length;i+=4) pixels.set([32,96,224,255],i)
+  if(ext==='ani') {
+    const head = new Uint8Array([0,1,1,0,0,0,0,0,102,0,16,0,16,0,32,0,0,0,0,0])
+    return new File([head,pixels],'picture.ani')
+  }
+  const stream = new Blob([pixels]).stream().pipeThrough(new CompressionStream('deflate'))
+  const data = await new Response(stream).arrayBuffer()
+  const head = new Uint8Array(36)
+  head.set(new TextEncoder().encode('SQZ1'))
+  const view = new DataView(head.buffer)
+  ;[32,16,16,1,36,data.byteLength,36,data.byteLength].forEach((v,i)=>view.setUint32(4+4*i,v,true))
+  return new File([head,data],'picture.sqz')
+}
 const host = {
   canvas, asyncText:true, sampleRate: 48000, audioClock: 1,
   paths: ['ScR/Start.SC','bgm/tone.wav','bg/BG.png'], files: [new File(['.setglobal route = 9\r\n.stage * BG.png 0 0\r\n.playBGM tone.wav[50,-100]\r\n.message 1  Guide Choose a trail\r\n.select Hill:hill Lake:lake\r\n.label hill\r\n.message 2  Guide Summit\r\n.end\r\n.label lake\r\n.message 3  Guide Shore\r\n.end\r\n'], 'Start.SC'),tone(),bg],
@@ -171,6 +188,25 @@ try {
   await new Promise(r=>setTimeout(r,20))
   check(attempts.length===before+1)
   console.log('close before dispatch issued no write')
+  const project = {...host, saves:new Map(), asyncText:false, commitFile:undefined,
+    paths:['scr/Start.SC','scr/INTRO.sc','bg/picture.ani'],
+    files:[new File(['.include intro.sc\r\n.end\r\n'],'Start.SC')]}
+  for(const ext of ['ani','sqz']){
+    project.paths[2]='bg/picture.'+ext
+    project.files[1]=new File(['.stage * Picture.'+ext+' 0 0\r\n.message 1  Guide Frame\r\n'],'INTRO.sc')
+    project.files[2]=await nativePicture(ext)
+    const session=m.openPortableSession(project,options)
+    try {
+      for(let i=0;i<12;i++)session.step(i*16)
+      const rgba=Array.from(ctx.getImageData(4,4,1,1).data)
+      console.log('native image',ext,rgba)
+      check(rgba.join(',')==='224,96,32,255')
+    } finally { session.free() }
+  }
+  let missing=false
+  try {m.openPortableSession({...project,paths:project.paths.slice(1),files:project.files.slice(1)},options).free()}
+  catch(e){console.log('missing entry',String(e));missing=String(e).includes('scr/start.sc')}
+  check(missing)
   check(writes.length===0)
   db.close()
   postMessage('PASS')

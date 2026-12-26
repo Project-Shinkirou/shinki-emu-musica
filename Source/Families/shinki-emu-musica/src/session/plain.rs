@@ -70,7 +70,7 @@ impl SessionAssets {
                 };
                 if !matches!(
                     ext.to_ascii_lowercase().as_str(),
-                    "sc" | "png" | "wav" | "ogg" | "mp3" | "flac" | "jpg" | "jpeg"
+                    "sc" | "png" | "ani" | "sqz" | "wav" | "ogg" | "mp3" | "flac" | "jpg" | "jpeg"
                 ) {
                     continue;
                 }
@@ -189,6 +189,13 @@ pub(crate) fn prepare(
     const URI: &str = "musica:/scr/start.sc";
     let files = Arc::new(files);
     let archive = Arc::new(SessionAssets::mount(files.clone())?);
+    // A native family match alone does not establish a loose Web project.
+    archive.stat(URI).map_err(|_| {
+        error(
+            "SHINKI_EMU_MUSICA_WEB_ENTRY",
+            "Musica Web requires a loose project with scr/start.sc in the selected directory",
+        )
+    })?;
     let loaded = load_script(&archive, URI, ScriptEncoding::ShiftJis)?;
     let primary_encoding = loaded.script.encoding;
     let mut vm = crate::MusicaVm::new(URI.into(), loaded.hash, loaded.script, 1)
