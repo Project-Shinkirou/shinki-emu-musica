@@ -76,7 +76,7 @@ macro_rules! capabilities {
 }
 
 #[cfg(not(target_os = "emscripten"))]
-const CAPABILITIES: abi::BehaviorQuery = capabilities!(abi::ASSET_UPSCALE_SERVICE => 1);
+const CAPABILITIES: abi::BehaviorQuery = capabilities!(abi::GPU_SCENE_SERVICE => 1, abi::ASSET_UPSCALE_SERVICE => 1);
 #[cfg(target_os = "emscripten")]
 const CAPABILITIES: abi::BehaviorQuery = capabilities!();
 

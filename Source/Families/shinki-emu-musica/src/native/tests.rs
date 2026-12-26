@@ -141,6 +141,7 @@ fn config_path_picker_uses_the_private_profile_parser_without_opening_a_session(
 #[test]
 fn descriptor_declares_v4_presentation_and_render_extent() {
     let descriptor = config::descriptor();
+    assert!(unsafe { descriptor.supports(abi::GPU_SCENE_SERVICE, 1) }.unwrap());
     assert!(unsafe { descriptor.supports(abi::ASSET_UPSCALE_SERVICE, 1) }.unwrap());
     unsafe { descriptor.validate() }.unwrap();
     let fields = unsafe {
