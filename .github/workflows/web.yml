@@ -1,72 +1,42 @@
-name: Musica Web validation
+name: Publish verified Musica 0.1.2 Web package
+on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
-  browser:
+  publish:
+    if: github.repository == 'Project-Shinkirou/shinki-emu-musica' && github.ref == 'refs/heads/release/musica-012-publish'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      CARGO_BUILD_JOBS: '2'
-      EMCC_CORES: '2'
-      RUSTUP_TOOLCHAIN: stable
-      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    timeout-minutes: 15
     steps:
-    - uses: actions/checkout@v7
-      with:
-        path: musica
-        persist-credentials: false
-        ref: e7405cbf1a8a73cfb8dec05f9c76504b5a8b9e3b
-    - uses: actions/checkout@v7
-      with:
-        repository: Project-Shinkirou/ShinkiEMU-CoreKit
-        ref: f107fa1ccccabf008d3663fa5fe34641a5dbbbd8
-        path: CoreKit
-        persist-credentials: false
-    - uses: actions/checkout@v7
-      with:
-        repository: Project-Shinkirou/ShinkiEMU
-        ref: e94c314f3e81128825829981066fb05f51febbd1
-        sparse-checkout: Platforms/Web
-        path: Manager
-        persist-credentials: false
-    - name: Build the Web producer only
-      run: 'rustup target add wasm32-unknown-emscripten
-
-        git init -q emsdk
-
-        git -C emsdk fetch --depth=1 https://github.com/emscripten-core/emsdk.git
-        9981799f744be74ac67b1c1813ff172f63be0630
-
-        git -C emsdk checkout -q --detach FETCH_HEAD
-
-        emsdk/emsdk install 6.0.6
-
-        emsdk/emsdk activate 6.0.6
-
-        source emsdk/emsdk_env.sh
-
-        python3 musica/web/build.py
-
-        '
-    - name: Run private Worker checks without publishing packages
-      run: "python3 -m venv \"$RUNNER_TEMP/browser\"\n\"$RUNNER_TEMP/browser/bin/pip\"\
-        \ install --only-binary=:all: playwright==1.63.0\nfor storage in indexeddb\
-        \ opfs; do\n  flags=()\n  if [[ \"$storage\" == opfs ]]; then flags+=(--opfs);\
-        \ fi\n  \"$RUNNER_TEMP/browser/bin/python\" musica/Source/Families/shinki-emu-musica/examples/plain_browser.py\
-        \ \\\n    musica/web Manager/Platforms/Web/core-loader.js \"${flags[@]}\"\n\
-        done\n"
-    - name: Stage the tagged core using the shared receipt writer
-      env:
-        WEB_TARGET: wasm32-unknown-emscripten
-      run: "python3 -B musica/web/package_runner.py Manager runner\npython3 -B CoreKit/tools/core-ci/stage_web.py\
-        \ \\\n  --source musica --repo \"https://github.com/$GITHUB_REPOSITORY\" --commit\
-        \ \"$(git -C musica rev-parse HEAD)\" \\\n  --target \"$WEB_TARGET\" --plugin\
-        \ shinki.emu.musica --version 0.1.2 \\\n  --bundle runner/v2/shinki.emu.musica-web.zip\
-        \ --output staged-web\n"
-    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: standalone-shinki.emu.musica-wasm32-unknown-emscripten
-        path: staged-web/
-        if-no-files-found: error
-'on':
-  workflow_dispatch: {}
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Project-Shinkirou/ShinkiEMU-CoreKit
+          ref: f107fa1ccccabf008d3663fa5fe34641a5dbbbd8
+          path: kit
+          persist-credentials: false
+      - name: Recheck the exact Web artifact and source before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: e7405cbf1a8a73cfb8dec05f9c76504b5a8b9e3b
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C source merge-base --is-ancestor "$SOURCE" HEAD
+          git -C source checkout --detach "$SOURCE"
+          base="repos/$GITHUB_REPOSITORY"
+          gh api "$base/actions/runs/51879756739" | jq -e '.conclusion=="success" and .head_sha=="9eee84451359f0ede30fc538bec84ffe5e674b73"'
+          gh api "$base/actions/artifacts/17885292274/zip" > input.zip
+          echo '066cddbbded39424d468cb376d09b8c651a7a851a855f5f14d1aceed48741bd7  input.zip' | sha256sum -c -
+          unzip -q input.zip -d staged
+          args=(--source source --repo "https://github.com/$GITHUB_REPOSITORY" --commit "$SOURCE"
+            --tag 0.1.2 --plugin-id shinki.emu.musica --targets '["wasm32-unknown-emscripten"]' --artifact staged)
+          python3 -B kit/tools/core-ci/publish_core.py "${args[@]}"
+          gh api "$base/git/refs" -f ref=refs/tags/0.1.2 -f sha="$SOURCE"
+          python3 -B kit/tools/core-ci/publish_core.py "${args[@]}" --publish
