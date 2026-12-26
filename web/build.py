@@ -23,6 +23,10 @@ arch = "wasm32-unknown-emscripten"
 # Recent Windows SDKs provide executable launchers. cc-rs still falls
 # back to emcc.bat and emar.bat unless given target-specific tools.
 if os.name == "nt":
+    if os.environ.get("EMSDK"):
+        sdk_bin = Path(os.environ["EMSDK"]) / "upstream/bin"
+        if (sdk_bin / "wasm-ld.exe").is_file():
+            os.environ["PATH"] = str(sdk_bin) + os.pathsep + os.environ["PATH"]
     for variable, tool in (("CC", "emcc"), ("CXX", "em++"), ("AR", "emar"), ("RANLIB", "emranlib")):
         launcher = shutil.which(tool + ".exe")
         if launcher and variable + "_" + arch not in os.environ:

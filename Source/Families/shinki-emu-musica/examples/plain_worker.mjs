@@ -93,6 +93,8 @@ try {
     const keys = await request(db.transaction('files').objectStore('files').getAllKeys())
     for(const key of keys) host.saves.set(key,await request(db.transaction('files').objectStore('files').get(key)))
     const s=m.openPortableSession(host,{audio:true,userFiles:['save/musica/']})
+    check(s.menuActions().some(item=>item.control===0x1001 && item.label==='Quick save'))
+    check(!s.menuActions().some(item=>[0x1003,0x1004,0x1008].includes(item.control)))
     let audible=0,time=0,epoch,played=0
     async function step(n=12) {
       for(let i=0;i<n;i++){

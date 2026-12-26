@@ -1,0 +1,52 @@
+name: Musica Web validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '2'
+      EMCC_CORES: '2'
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: musica
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Project-Shinkirou/ShinkiEMU-CoreKit
+          ref: f107fa1ccccabf008d3663fa5fe34641a5dbbbd8
+          path: CoreKit
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Project-Shinkirou/ShinkiEMU
+          ref: 5400fe90d71a1987418146e969900973548155fd
+          sparse-checkout: Platforms/Web
+          path: Manager
+          persist-credentials: false
+      - name: Build the Web producer only
+        run: |
+          rustup target add wasm32-unknown-emscripten
+          git init -q emsdk
+          git -C emsdk fetch --depth=1 https://github.com/emscripten-core/emsdk.git 9981799f744be74ac67b1c1813ff172f63be0630
+          git -C emsdk checkout -q --detach FETCH_HEAD
+          emsdk/emsdk install 6.0.6
+          emsdk/emsdk activate 6.0.6
+          source emsdk/emsdk_env.sh
+          python3 musica/web/build.py
+      - name: Run private Worker checks without publishing packages
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install --only-binary=:all: playwright==1.63.0
+          for storage in indexeddb opfs; do
+            flags=()
+            if [[ "$storage" == opfs ]]; then flags+=(--opfs); fi
+            "$RUNNER_TEMP/browser/bin/python" musica/Source/Families/shinki-emu-musica/examples/plain_browser.py \
+              musica/web Manager/Platforms/Web/core-loader.js "${flags[@]}"
+          done
