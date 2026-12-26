@@ -141,6 +141,14 @@ pub(crate) fn musica_fields() -> Vec<MusicaField> {
         )
         .flags(FILE | GAME_RELATIVE | ADVANCED),
         MusicaField::text(
+            "localization_file",
+            "本地化资源",
+            "脚本",
+            "",
+            "游戏目录内的 Musica v2 JSON 文件，加载脚本时应用姓名与对白。",
+        )
+        .flags(FILE | GAME_RELATIVE | ADVANCED),
+        MusicaField::text(
             "script_directory",
             "散装脚本目录",
             "脚本",
@@ -242,6 +250,15 @@ pub(crate) fn musica_fields() -> Vec<MusicaField> {
         )
         .flags(ADVANCED)
         .step(1.0, "px"),
+        #[cfg(not(any(target_os = "emscripten", target_env = "ohos")))]
+        MusicaField::choice(
+            "headless_audio_device",
+            "音频设备",
+            "Headless",
+            &[("native", "Native output"), ("nullaudiodevice", "Clocked null output")],
+            "native",
+            "无窗口测试时按播放时钟消费混音后的 PCM。",
+        ).flags(ADVANCED),
         MusicaField::choice(
             "script_encoding",
             "脚本编码",
@@ -462,9 +479,16 @@ impl MusicaProvider {
             sys_archive: get("sys_archive")?,
             script_directory: get("script_directory")?,
         };
-        let (archive, texture_overrides) =
+        let (mut archive, texture_overrides) =
             mount_musica_with_resources(root, Path::new(&profile), &resources)
                 .map_err(core_error)?;
+        let localization = get("localization_file")?;
+        if !localization.is_empty() {
+            let bytes = crate::resources::read_resource(root, &localization, 16 * 1024 * 1024)
+                .map_err(core_error)?;
+            archive.localization =
+                Some(crate::MusicaTranslationTable::from_json(&bytes).map_err(core_error)?);
+        }
         let configured_font =
             crate::resources::load_font(root, &get("font_path")?).map_err(core_error)?;
         let subtitle_catalog = crate::subtitles::SubtitleCatalog::load(root, &get("subtitle_map")?)

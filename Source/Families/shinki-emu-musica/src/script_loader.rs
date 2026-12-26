@@ -20,6 +20,18 @@ pub(crate) fn load_script(
     primary: ScriptEncoding,
 ) -> SessionResult<LoadedScript> {
     let bytes = read_expanded_script(archive, uri)?;
+    let bytes = if let Some(table) = &archive.localization {
+        crate::embed_sc_localization(&bytes, table, primary)
+            .map_err(|_| {
+                error(
+                    "SHINKI_EMU_MUSICA_LOCALIZATION",
+                    "cannot apply local script resources",
+                )
+            })?
+            .0
+    } else {
+        bytes
+    };
     let mut loaded = LoadedScript::parse(&bytes, primary)?;
     if let Some(names) = &archive.name_resources {
         use sha2::{Digest, Sha256};

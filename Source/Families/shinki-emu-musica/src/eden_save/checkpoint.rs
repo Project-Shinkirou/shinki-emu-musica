@@ -59,7 +59,7 @@ pub struct EdenHistoryMessage {
     /// CT6_%d/CT7_%d/CT7Y_%d follow only for non-empty names (size at +16).
     pub stand_count: u32,
     pub transition_ticks: u32,
-    /// Native fire-effect resource (Ce1): "", "Firefly", "end".
+    /// Native effect resource (Ce1): "", "Firefly", "Snow", "end".
     pub fire_effect: String,
     pub effect_resource: String,
     pub effect_count: i32,
@@ -261,8 +261,7 @@ impl EdenSave {
             || checkpoint.bgm != last.bgm
             || checkpoint.bgm_volume != last.bgm_volume
             || checkpoint.transition_ticks != last.transition_ticks
-            || last.sound_effects.iter().any(|name| !name.is_empty())
-            || !matches!(last.fire_effect.as_str(), "" | "end")
+            || !matches!(last.fire_effect.as_str(), "" | "end" | "Snow")
         {
             return Err(unsupported());
         }

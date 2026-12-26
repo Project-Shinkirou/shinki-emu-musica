@@ -241,7 +241,7 @@ impl MusicaSession {
             .state()
             .audio
             .iter()
-            .filter(|(id, audio)| **id == 0 && audio.playing)
+            .filter(|(id, audio)| matches!(**id, 0..=2) && audio.playing)
             .map(|(id, audio)| crate::audio::SoundSnapshot {
                 id: *id,
                 uri: audio.resource_uri.clone(),

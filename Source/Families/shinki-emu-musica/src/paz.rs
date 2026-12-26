@@ -241,6 +241,7 @@ pub struct MusicaMountedVfs {
     cache: Option<PlaintextCache>,
     pub(crate) loose_scripts: BTreeMap<String, (PathBuf, String)>,
     pub(crate) name_resources: Option<crate::MusicaNameResources>,
+    pub(crate) localization: Option<crate::MusicaTranslationTable>,
     pub(crate) texture_variants: BTreeMap<String, crate::profile::TextureVariant>,
 }
 
@@ -513,6 +514,7 @@ impl MusicaMountedVfs {
             cache,
             loose_scripts: BTreeMap::new(),
             name_resources: None,
+            localization: None,
             texture_variants: BTreeMap::new(),
         })
     }

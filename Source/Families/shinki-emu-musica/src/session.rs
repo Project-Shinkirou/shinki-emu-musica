@@ -588,7 +588,13 @@ impl MusicaSession {
             )?;
         }
         if save {
-            self.quick_save()?;
+            // A keypress during a transition must not end the running session
+            // or overwrite a slot with a checkpoint the native format cannot load.
+            if self.vm.native_checkpoint().is_ok() {
+                self.quick_save()?;
+            } else {
+                tracing::warn!(event = "shinki.emu.musica.quick_save.unavailable");
+            }
         }
         #[cfg(target_os = "emscripten")]
         if !self.finished {

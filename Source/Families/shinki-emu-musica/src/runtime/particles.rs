@@ -200,6 +200,21 @@ pub(super) fn execute_primary(
             MusicaSecondaryEffectFrame { sequence },
         )));
     }
+    // ef starts vertical snow via the primary effect command. Its matching
+    // fade/end must address that pool, not a nonexistent firefly effect.
+    if matches!(tokens[0].as_str(), "fadeout" | "end")
+        && tokens.len() == 1
+        && state.firefly.is_none()
+        && state.effect.is_none()
+        && let Some(snow) = state.secondary_effect.as_mut()
+        && snow.kind == MusicaSecondaryEffectKind::SnowVertical
+    {
+        snow.ending = true;
+        let sequence = next_effect_sequence(state)?;
+        return Ok(Some(MusicaVmEvent::SecondaryEffect(
+            MusicaSecondaryEffectFrame { sequence },
+        )));
+    }
     if tokens[0] == "end" {
         if tokens.len() != 1 {
             return Err(MusicaRuntimeError::Firefly);

@@ -88,9 +88,18 @@ pub(crate) struct Audio {
 }
 #[cfg(not(target_os = "emscripten"))]
 impl Audio {
+    #[cfg(any(test, target_env = "ohos"))]
     pub fn start(
         archive: Arc<MusicaMountedVfs>,
         sink: Option<AudioSinkBox>,
+    ) -> SessionResult<Self> {
+        Self::start_with_device(archive, sink, false)
+    }
+
+    pub fn start_with_device(
+        archive: Arc<MusicaMountedVfs>,
+        sink: Option<AudioSinkBox>,
+        null_device: bool,
     ) -> SessionResult<Self> {
         if let Some(sink) = &sink {
             sink.configure(FORMAT)?;
@@ -118,6 +127,7 @@ impl Audio {
                     run(
                         archive,
                         s.clone(),
+                        null_device,
                         c.clone(),
                         #[cfg(not(target_env = "ohos"))]
                         worker_wake,
@@ -337,8 +347,15 @@ enum Output {
 impl Output {
     fn open(
         sink: Option<Arc<AudioSinkBox>>,
+        null_device: bool,
         #[cfg(not(target_env = "ohos"))] wake: AudioWakeRegistration,
     ) -> SessionResult<Self> {
+        #[cfg(not(target_env = "ohos"))]
+        if null_device {
+            return Ok(Self::Device(Box::new(NativeAudioOutput::open_null()?)));
+        }
+        #[cfg(target_env = "ohos")]
+        let _ = null_device;
         match sink {
             Some(sink) => Ok(Self::Sink(sink)),
             #[cfg(not(target_env = "ohos"))]
@@ -412,6 +429,7 @@ impl Playback {
 fn run(
     archive: Arc<MusicaMountedVfs>,
     sink: Option<Arc<AudioSinkBox>>,
+    null_device: bool,
     stop: Arc<AtomicBool>,
     #[cfg(not(target_env = "ohos"))] wake: AudioWakeRegistration,
     commands: &Receiver<Command>,
@@ -422,6 +440,7 @@ fn run(
     let mut playback = Playback::new()?;
     let mut output = Output::open(
         sink,
+        null_device,
         #[cfg(not(target_env = "ohos"))]
         wake,
     )?;

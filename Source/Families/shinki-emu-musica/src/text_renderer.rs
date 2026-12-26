@@ -157,6 +157,76 @@ impl MusicaTextRenderer {
             .map_err(text_error)
     }
 
+    pub(crate) fn compact_slots(
+        &mut self,
+        width: u32,
+        height: u32,
+        saving: bool,
+        focus: u32,
+        cards: &[(u32, crate::storage::SaveCard)],
+    ) -> Result<Vec<SceneCommand>, String> {
+        let mut regions = Vec::new();
+        let title = if saving { "Save" } else { "Load" };
+        let page = focus / 10;
+        let label = |key: &str, text: &str, x, y, w, font_size| {
+            layout_request(
+                key,
+                text,
+                Region {
+                    x,
+                    y,
+                    width: w,
+                    height: 56,
+                    font_size,
+                    line_height: font_size + 4.0,
+                    max_lines: 2,
+                },
+            )
+        };
+        regions.push(label(
+            "slots.title",
+            &format!("{title}    {} / 10", page + 1),
+            28,
+            16,
+            width.saturating_sub(56),
+            26.0,
+        ));
+        for index in 0..10 {
+            let id = page * 10 + index;
+            let (x, y) = crate::scene::save_pages::compact_origin(width, height, index);
+            let marker = if id == focus { "> " } else { "  " };
+            let caption = match cards.iter().find(|(n, _)| *n == id) {
+                Some((_, card)) => format!("{marker}{id:02}  {}\n{}", card.timestamp, card.comment),
+                None => format!("{marker}{id:02}  —"),
+            };
+            let mut line = label(
+                &format!("slots.{id}"),
+                &caption,
+                x + 90,
+                y + 7,
+                (width / 2).saturating_sub(125),
+                16.0,
+            );
+            line.rgba = if id == focus {
+                [255, 209, 112, 255]
+            } else {
+                [209, 222, 236, 255]
+            };
+            regions.push(line);
+        }
+        for (i, text) in ["<  Previous", "Next  >", "Back"].into_iter().enumerate() {
+            regions.push(label(
+                &format!("slots.control.{i}"),
+                text,
+                28 + (width / 3) as i32 * i as i32,
+                height as i32 - 48,
+                width / 3,
+                18.0,
+            ));
+        }
+        self.frame(&mut regions)
+    }
+
     pub(crate) fn save_cards(
         &mut self,
         cards: &[(u32, crate::storage::SaveCard)],

@@ -36,6 +36,11 @@ impl MusicaSession {
     fn activate_save_slot(&mut self) -> SessionResult<()> {
         let slot = self.vm.state().system_ui.focus_index;
         if self.vm.state().system_ui.page == MusicaSystemPage::Save {
+            if self.vm.native_checkpoint().is_err() {
+                // Keep the existing slot and the page intact during a non-saveable scene.
+                tracing::warn!(event = "shinki.emu.musica.manual_save.unavailable");
+                return Ok(());
+            }
             self.save(slot)?;
             self.refresh_save_cards()?;
         } else {
@@ -118,7 +123,20 @@ impl MusicaSession {
                 state: KeyState::Pressed,
             } => {
                 if let Some((x, y)) = self.pointer {
-                    if (650.0..720.0).contains(&y) && (462.0..818.0).contains(&x) {
+                    if self.scene.uses_compact_slots() {
+                        if let Some(direction) = self.scene.compact_control(x, y) {
+                            if direction == 0 {
+                                self.close_save_page()?;
+                            } else {
+                                self.vm.move_save_page(direction).map_err(vm_error)?;
+                            }
+                        } else if let Some(index) = self.scene.compact_slot_hit(x, y) {
+                            self.vm
+                                .set_save_focus(previous_page * SAVE_PAGE_WIDTH + index)
+                                .map_err(vm_error)?;
+                            self.activate_save_slot()?;
+                        }
+                    } else if (650.0..720.0).contains(&y) && (462.0..818.0).contains(&x) {
                         if x < 578.0 {
                             self.vm.move_save_page(-1).map_err(vm_error)?;
                         } else if x < 700.0 {

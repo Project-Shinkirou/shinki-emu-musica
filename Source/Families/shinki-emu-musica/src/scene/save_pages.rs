@@ -2,6 +2,39 @@ use super::*;
 use crate::{MusicaSystemPage, storage::SaveCard};
 
 impl Scene {
+    pub(crate) fn uses_compact_slots(&self) -> bool {
+        (self.width, self.height) != (1280, 720)
+            || self.archive.stat("musica:/sys/saveloadBase.png").is_err()
+    }
+
+    fn slot_origin(&self, index: u32) -> (i32, i32) {
+        compact_origin(self.width, self.height, index)
+    }
+
+    pub(crate) fn compact_slot_hit(&self, x: f32, y: f32) -> Option<u32> {
+        (0..10).find(|i| {
+            let (left, top) = self.slot_origin(*i);
+            let w = self.width as i32 / 2 - 44;
+            let h = self.height.saturating_sub(132) as i32 / 5;
+            (left as f32..(left + w) as f32).contains(&x)
+                && (top as f32..(top + h) as f32).contains(&y)
+        })
+    }
+
+    pub(crate) fn compact_control(&self, x: f32, y: f32) -> Option<i32> {
+        if y < self.height.saturating_sub(60) as f32 {
+            return None;
+        }
+        let third = self.width as f32 / 3.0;
+        Some(if x < third {
+            -1
+        } else if x < third * 2.0 {
+            1
+        } else {
+            0
+        })
+    }
+
     pub fn render_save_page(
         &mut self,
         page: MusicaSystemPage,
@@ -18,11 +51,43 @@ impl Scene {
                 ));
             }
         };
-        if focus >= crate::storage::SAVE_MAX_SLOTS || (self.width, self.height) != (1280, 720) {
+        if focus >= crate::storage::SAVE_MAX_SLOTS {
             return Err(error(
                 "SHINKI_EMU_MUSICA_SAVE_PAGE",
                 "invalid save page stage or focus",
             ));
+        }
+        if self.uses_compact_slots() {
+            let mut commands = vec![SceneCommand::Clear {
+                rgba: [20, 27, 43, 255],
+            }];
+            for (slot, card) in cards {
+                let (x, y) = self.slot_origin(slot % 10);
+                commands.push(SceneCommand::Texture {
+                    id: format!("musica.save.thumbnail.{slot}"),
+                    frame: card.thumbnail.clone(),
+                    destination: RectI {
+                        x,
+                        y: y + 6,
+                        width: 80,
+                        height: 45,
+                    },
+                    opacity: 1.0,
+                    blend: BlendMode::Alpha,
+                });
+            }
+            let text = self
+                .text
+                .compact_slots(
+                    self.width,
+                    self.height,
+                    page == MusicaSystemPage::Save,
+                    focus,
+                    cards,
+                )
+                .map_err(|code| error(&code, "save page labels could not be rendered"))?;
+            self.append_text_commands(&mut commands, text);
+            return self.submit(commands);
         }
         let page_asset = format!("saveload_Page{}.png", focus / 10);
         for (name, dimensions) in [
@@ -113,5 +178,12 @@ pub(crate) fn slot_position(index: u32) -> (i32, i32) {
     (
         [64, 456][(index % 2) as usize],
         [81, 189, 297, 405, 513][(index / 2) as usize],
+    )
+}
+
+pub(crate) fn compact_origin(width: u32, height: u32, index: u32) -> (i32, i32) {
+    (
+        28 + ((index % 2) * (width / 2)) as i32,
+        68 + ((index / 2) * (height.saturating_sub(132) / 5)) as i32,
     )
 }

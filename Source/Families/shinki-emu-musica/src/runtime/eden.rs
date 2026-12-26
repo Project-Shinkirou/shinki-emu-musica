@@ -134,6 +134,29 @@ impl MusicaVm {
             append_native_history(&mut candidate.state, record, false)?;
         }
         let last = checkpoint.history.last().ok_or_else(invalid)?;
+        for (index, token) in last.sound_effects.iter().enumerate() {
+            if token.is_empty() {
+                continue;
+            }
+            let spec = parse_audio_resource_spec(token).map_err(runtime_error)?;
+            validate_audio_relative_path(&spec.resource).map_err(runtime_error)?;
+            candidate.state.audio.insert(
+                1 + index as u32,
+                MusicaAudioState {
+                    bus: if index == 0 { "se" } else { "se2" }.into(),
+                    resource_uri: format!("musica:/se/{}", spec.resource),
+                    looped: true,
+                    volume_milli: spec.volume_percent * 10,
+                    pan_milli: spec.pan_percent * 10,
+                    playing: true,
+                    continuation_pts: 0,
+                },
+            );
+        }
+        if last.fire_effect == "Snow" {
+            particles::execute_primary(&["Snow".into()], &mut candidate.state)
+                .map_err(runtime_error)?;
+        }
         append_native_history(&mut candidate.state, last, true)?;
         let command = checked_command(last, &self.script)?;
         candidate.state.pc_line = position.next_line_index;

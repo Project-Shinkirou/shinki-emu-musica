@@ -62,6 +62,15 @@ impl Prepared {
         if let Some(service) = &replacement {
             service.check_cancelled()?;
         }
+        #[cfg(not(any(target_os = "emscripten", target_env = "ohos")))]
+        let audio = {
+            let null_device = request.configuration.iter().any(|entry| {
+                entry.id == "headless_audio_device"
+                    && matches!(&entry.value, shinki_emu_sdk::runtime::ConfigValue::Enum(id) if id == "nullaudiodevice")
+            });
+            Audio::start_with_device(archive.clone(), request.audio_output, null_device)?
+        };
+        #[cfg(any(target_os = "emscripten", target_env = "ohos"))]
         let audio = Audio::start(archive.clone(), request.audio_output)?;
         audio.set_preferences(audio_preferences)?;
         audio.suspend(!visible || (!focused && !progress_in_background))?;

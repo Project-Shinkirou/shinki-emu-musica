@@ -104,3 +104,21 @@ The [developer CLI](Source/Programs/shinki-emu-musica-cli/README.md) inspects lo
 ## Licensing
 
 This core as a whole is [GPL-3.0-only](LICENSE-GPL-3.0). Earlier grants remain valid for the code they cover. Retain the original [MIT](LICENSE-MIT) and [Apache](LICENSE-APACHE) notices. Third-party code and assets keep their own licenses.
+
+## Converted editions
+
+The optional `localization_file` field accepts a game-relative Musica v2 JSON
+resource up to 16 MiB. The loader applies it to the expanded SC before parsing.
+Its identity participates in game identity. An empty field preserves existing
+behavior.
+
+Converted games use `launch_mode=title` with a release-specific `frontend`.
+The title supplies New Game and Load. A compact slot browser handles editions
+whose canvas or save art differs from the 1280×720 layout. The native message
+checkpoint can restore the CE1 and CE2 loop channels and vertical snow. A
+transient state that cannot be represented by a native slot leaves the existing
+slot untouched.
+
+For desktop acceptance runs pass `--audio-device nullaudiodevice` to the
+headless runner. The core feeds its normal mixer into CoreKit's clocked null
+device. This does not verify physical audio output.

@@ -157,6 +157,11 @@ pub(super) fn record_message(
         Some(_) => ("end".into(), String::new(), -1, -1),
         None => (String::new(), String::new(), -1, -1),
     };
+    let fire_effect = if active_vertical_snow(state) {
+        "Snow".to_owned()
+    } else {
+        fire_effect
+    };
     state.native_history.push(EdenHistoryMessage {
         script,
         next_line: state.pc_line,
@@ -287,21 +292,34 @@ fn sound_effect_name(state: &MusicaRuntimeState, id: u32) -> Result<String, Musi
     })
 }
 
+fn active_vertical_snow(state: &MusicaRuntimeState) -> bool {
+    state.secondary_effect.as_ref().is_some_and(|effect| {
+        effect.kind == MusicaSecondaryEffectKind::SnowVertical && !effect.ending
+    })
+}
+
 fn representable(state: &MusicaRuntimeState) -> bool {
     state.effect.is_none()
         && state.movie.is_none()
         && state.firefly.is_none()
-        && state.secondary_effect.is_none()
+        && (state.secondary_effect.is_none() || active_vertical_snow(state))
         && state.wscroll2.is_none()
         && state.scroll_xf.is_none()
         && state.characters.is_empty()
         && state.message_loads.is_empty()
         && state.transition.mode == 0
         && state.transition.resource.is_none()
-        && !state
-            .audio
-            .iter()
-            .any(|(id, audio)| *id != 0 && *id != 4 && audio.playing)
+        && !state.audio.iter().any(|(id, audio)| {
+            audio.playing
+                && match *id {
+                    0 | 4 => false,
+                    // CE1 and CE2 store the two looping effects and integer percentages.
+                    1 | 2 => {
+                        !audio.looped || audio.volume_milli % 10 != 0 || audio.pan_milli % 10 != 0
+                    }
+                    _ => true,
+                }
+        })
         && !state.audio.get(&0).is_some_and(|audio| {
             audio.playing
                 && (!audio.looped || audio.pan_milli % 10 != 0 || audio.volume_milli % 10 != 0)
@@ -329,6 +347,39 @@ mod tests {
         vm.resolve_wait(&token).unwrap();
         vm.step(vm.state().fixed_tick + 1).unwrap();
     }
+    #[test]
+    fn native_slots_allow_only_representable_effect_buses() {
+        let mut vm = machine(b".message 1   First\n.end\n");
+        vm.step(1).unwrap();
+        let sound = MusicaAudioState {
+            bus: "se2".into(),
+            resource_uri: "musica:/se/rain.ogg".into(),
+            looped: true,
+            volume_milli: 900,
+            pan_milli: 0,
+            playing: true,
+            continuation_pts: 0,
+        };
+        vm.state.audio.insert(2, sound.clone());
+        assert!(representable(&vm.state));
+        assert_eq!(sound_effect_name(&vm.state, 2).unwrap(), "rain.ogg[90,0]");
+        vm.state.audio.get_mut(&2).unwrap().looped = false;
+        assert!(!representable(&vm.state));
+        vm.state.audio.remove(&2);
+        vm.state.audio.insert(3, sound);
+        assert!(!representable(&vm.state));
+    }
+
+    #[test]
+    fn primary_snow_fades_and_does_not_require_fireflies() {
+        let mut vm = machine(b".message 1   First\n.end\n");
+        particles::execute_primary(&["Snow".into()], &mut vm.state).unwrap();
+        assert!(active_vertical_snow(&vm.state));
+        particles::execute_primary(&["fadeout".into()], &mut vm.state).unwrap();
+        assert!(!active_vertical_snow(&vm.state));
+        assert!(vm.state.secondary_effect.unwrap().ending);
+    }
+
     #[test]
     fn periodic_autosave_counts_commands_and_keeps_variables_at_saved_pc() {
         let mut vm = machine(b".set counter = 1\n.message 1   First\n.set counter = counter + 1\n.message 2   Second\n.end\n");

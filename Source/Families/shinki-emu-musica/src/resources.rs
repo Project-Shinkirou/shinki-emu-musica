@@ -37,6 +37,13 @@ pub(crate) fn game_identity(
             "archive identity cannot be encoded",
         )
     })?;
+    // Preserve existing game identities when no local translation was selected.
+    if let Some(table) = &archive.localization {
+        let mut localized = bytes;
+        localized.extend_from_slice(b"musica-localization-v2");
+        localized.extend_from_slice(table.identity().as_bytes());
+        return Ok(roukaku_core::Hash256::from_sha256(&localized));
+    }
     Ok(roukaku_core::Hash256::from_sha256(&bytes))
 }
 

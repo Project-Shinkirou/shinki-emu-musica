@@ -11,12 +11,6 @@ impl Scene {
         }
         crate::runtime::particles::validate_state(state)
             .map_err(|cause| error(cause.diagnostic_code(), "invalid particle state"))?;
-        if (self.width, self.height) != (1280, 720) {
-            return Err(error(
-                "SHINKI_EMU_MUSICA_PARTICLE_STAGE_IDENTITY",
-                "particle effects require a 1280x720 stage",
-            ));
-        }
         commands.push(SceneCommand::PushClip {
             rect: RectI {
                 x: 0,
@@ -70,6 +64,11 @@ impl Scene {
             if opacity == 0.0 {
                 continue;
             }
+            // The simulation uses a fixed 1280x720 reference space. Map the
+            // particle origins into the selected edition's logical canvas;
+            // its textures already carry that edition's native pixel size.
+            let x = (i64::from(x) * i64::from(self.width) / 1280) as i32;
+            let y = (i64::from(y) * i64::from(self.height) / 720) as i32;
             let asset = frames
                 .get(usize::from(kind))
                 .ok_or_else(|| {
