@@ -36,7 +36,14 @@ with tempfile.TemporaryDirectory() as tmp:
             """suffix => new Promise((resolve,reject)=>{
           const w=new Worker('./test.mjs#manager'+suffix,{type:'module'})
           w.onerror=e=>reject(Error(e.message))
-          w.onmessage=e=>{if(typeof e.data==='string') resolve(e.data)}
+          w.onmessage=e=>{
+            if(e.data.type==='async-text'){
+              const rows=e.data.batch.items
+              console.log(JSON.stringify(rows))
+              e.ports[0].postMessage(Object.fromEntries(rows.map(row=>[row.id,row.text])))
+            }
+            if(typeof e.data==='string') resolve(e.data)
+          }
           setTimeout(()=>reject(Error('timeout')),90000)
         })""",
             "-opfs" if args.opfs else "",

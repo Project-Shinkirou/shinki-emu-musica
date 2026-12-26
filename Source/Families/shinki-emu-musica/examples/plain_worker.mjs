@@ -30,7 +30,7 @@ brush.fillStyle = '#003366'
 brush.fillRect(0,0,1280,720)
 const bg = new File([await background.convertToBlob()], 'BG.png')
 const host = {
-  canvas, sampleRate: 48000, audioClock: 1,
+  canvas, asyncText:true, sampleRate: 48000, audioClock: 1,
   paths: ['ScR/Start.SC','bgm/tone.wav','bg/BG.png'], files: [new File(['.stage * BG.png 0 0\r\n.playBGM tone.wav[50,-100]\r\n.message 1  Guide Choose a trail\r\n.select Hill:hill Lake:lake\r\n.label hill\r\n.message 2  Guide Summit\r\n.end\r\n.label lake\r\n.message 3  Guide Shore\r\n.end\r\n'], 'Start.SC'),tone(),bg],
   saves: new Map(),
   readAt(id, offset, out) {
@@ -83,6 +83,7 @@ try {
     return n
   }
   for(let pass=0;pass<2;pass++){
+    host.settings = {translate_dialogue: pass === 1}
     host.saves.clear()
     if (opfs) {
       for await (const [name, handle] of opfs.entries()) {
@@ -139,6 +140,7 @@ try {
     s.free()
   }
   // Fail an automatic PNG and observe the receipt on the following turn.
+  host.settings.translate_dialogue = false
   const before=attempts.length
   failNext=true
   const options={audio:true,userFiles:['save/musica/']}

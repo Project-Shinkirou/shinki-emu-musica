@@ -11,7 +11,14 @@
     "LICENSE-APACHE",
     "LICENSE-MIT"
   ],
-  "settings": [],
+  "settings": [
+    {
+      "id": "translate_dialogue",
+      "label": "Request translated dialogue (requires a configured provider)",
+      "type": "bool",
+      "default": false
+    }
+  ],
   "userFiles": [
     "save/musica/"
   ],
