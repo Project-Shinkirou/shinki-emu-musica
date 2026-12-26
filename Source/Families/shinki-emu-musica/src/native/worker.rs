@@ -352,13 +352,16 @@ impl Scheduler {
                     return Ok(());
                 }
                 driver.fail();
-                fail(shared, &cause.into(), session.native_failed_hook());
+                let failure = cause.into();
+                fail(shared, &failure, session.native_failed_hook());
                 reset();
                 // semantic_event already suspended audio before requesting the
                 // host. Other fatal errors suspend it here but never resume VM.
                 if !session.native_failed_hook() {
                     let _ = session.native_pause(true);
                 }
+                #[cfg(target_os = "emscripten")]
+                return Err(failure);
             }
         }
         Ok(())

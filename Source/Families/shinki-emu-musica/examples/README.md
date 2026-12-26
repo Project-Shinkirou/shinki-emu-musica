@@ -1,6 +1,6 @@
 # Musica plain script check (test only)
 
-Run from the repository root with CoreKit c727bf162d479431254d859184dfad5d27778a6a
+Run from the repository root with CoreKit f107fa1ccccabf008d3663fa5fe34641a5dbbbd8
 in the sibling CoreKit directory. Use Rust stable with the Emscripten target
 and the Emscripten C++ linker on PATH. On Windows with an exe-only SDK set
 CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER to em++.exe.
@@ -18,10 +18,9 @@ command implementation. It calls the VM directly and has no mounted assets.
 It exercises neither Manager nor the session ABI.
 
 CPU rendering currently accepts opaque logical-size targets, clears, translated
-clips, rectangles and unrotated alpha glyph runs. Other drawing modes fail.
-The native build retains CoreKit GPU output. The full producer build only
-checks linkage. Keep it outside every catalog and feed, as with the old host
-prototype. The default build has no ordinary session factory.
+clips, rectangles, basic sprites and unrotated alpha glyph runs. Other
+drawing modes fail. Native builds retain CoreKit GPU output. Keep private
+test artifacts outside production feeds.
 
 ## Private session integration
 
@@ -55,17 +54,10 @@ cooperative mixer and scheduler used by the producer. Only a 1280 by 720
 logical canvas and the CPU text subset are supported. No commercial content,
 video, native profiles, package installation or release feed is covered.
 
-    cargo +stable rustc -j2 --locked --target wasm32-unknown-emscripten -p shinki-emu-musica --features dynamic-plugin-export --lib --crate-type staticlib
+    python web/build.py --debug
+    python Source/Families/shinki-emu-musica/examples/plain_browser.py web PATH_TO_MANAGER/core-loader.js
 
-Link the resulting static archive with CoreKit session.cpp following the
-browser SDK README. Open with audio enabled and 48 kHz playback receipts.
-The test-only grant does not provision a native save directory.
-
-With Python Playwright and Chrome installed, run this from the repository root.
-Pass the candidate Manager loader as the final positional argument. Repeat
-with --opfs for the second storage backend.
-
-    python Source/Families/shinki-emu-musica/examples/plain_browser.py ../CoreKit/Source/SDK/shinki-emu-browser target/wasm32-unknown-emscripten/debug/libshinki_emu_musica.a PATH_TO_MANAGER/core-loader.js
+Repeat with --opfs for the second storage backend.
 
 The test launches a fresh Chrome profile, serves only a temporary directory
 on loopback, and uses the Manager loader plus the CoreKit portable adapter.

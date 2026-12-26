@@ -13,6 +13,8 @@ struct Pending {
 }
 pub(crate) struct SessionFiles {
     files: Arc<Services>,
+    // Like read flags, gallery progress is scoped to this open session.
+    viewed: std::collections::BTreeSet<String>,
     flags: BTreeMap<String, ReadBitmap>,
     settings: Properties,
     sequence: u32,
@@ -31,6 +33,7 @@ impl SessionFiles {
         Ok(Self {
             files,
             settings,
+            viewed: Default::default(),
             flags: Default::default(),
             sequence: 0,
             pending: None,
@@ -59,8 +62,8 @@ impl SessionFiles {
     pub fn edition(&self) -> Option<EdenEdition> {
         Some(EdenEdition::Japanese)
     }
-    pub fn has_viewed_cg(&self, _: &str) -> bool {
-        false
+    pub fn has_viewed_cg(&self, name: &str) -> bool {
+        self.viewed.contains(name)
     }
     pub fn read_flags(&self, stem: &str) -> SessionResult<Option<ReadBitmap>> {
         Ok(self.flags.get(stem).copied())
@@ -72,8 +75,9 @@ impl SessionFiles {
     pub fn store_globals(&mut self, _: &BTreeMap<String, i64>) -> SessionResult<()> {
         Err(readonly())
     }
-    pub fn record_cg(&mut self, _: &str) -> SessionResult<()> {
-        Err(readonly())
+    pub fn record_cg(&mut self, name: &str) -> SessionResult<()> {
+        self.viewed.insert(name.to_owned());
+        Ok(())
     }
     pub fn uses_slot_banks(&self) -> SessionResult<bool> {
         Ok(false)

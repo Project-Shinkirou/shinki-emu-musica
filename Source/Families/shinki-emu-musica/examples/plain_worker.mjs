@@ -3,7 +3,7 @@ async function openModule() {
 
   const {instantiate} = await import('./loader.mjs')
   const glue = await (await fetch('./module.mjs')).arrayBuffer()
-  const adapter = 'export const open = (m, query, host, opts) => m.openPortableSession(host, opts)'
+  const adapter = await (await fetch('./adapter.js')).arrayBuffer()
   const loaded = await instantiate({glue, wasm, adapter})
   return {...loaded.module, openPortableSession: (host, opts) =>
       loaded.adapter.open(loaded.module, loaded.query, host, opts)}
@@ -24,9 +24,14 @@ function tone() {
  for(let i=0;i<n;i++)v.setInt16(44+2*i,Math.round(4000*Math.sin(i*440*Math.PI*2/n)),true)
  return new File([bytes],'tone.wav')
 }
+const background = new OffscreenCanvas(1280,720)
+const brush = background.getContext('2d')
+brush.fillStyle = '#003366'
+brush.fillRect(0,0,1280,720)
+const bg = new File([await background.convertToBlob()], 'BG.png')
 const host = {
   canvas, sampleRate: 48000, audioClock: 1,
-  paths: ['ScR/Start.SC','bgm/tone.wav'], files: [new File(['.playBGM tone.wav[50,-100]\r\n.message 1  Guide Choose a trail\r\n.select Hill:hill Lake:lake\r\n.label hill\r\n.message 2  Guide Summit\r\n.end\r\n.label lake\r\n.message 3  Guide Shore\r\n.end\r\n'], 'Start.SC'),tone()],
+  paths: ['ScR/Start.SC','bgm/tone.wav','bg/BG.png'], files: [new File(['.stage * BG.png 0 0\r\n.playBGM tone.wav[50,-100]\r\n.message 1  Guide Choose a trail\r\n.select Hill:hill Lake:lake\r\n.label hill\r\n.message 2  Guide Summit\r\n.end\r\n.label lake\r\n.message 3  Guide Shore\r\n.end\r\n'], 'Start.SC'),tone(),bg],
   saves: new Map(),
   readAt(id, offset, out) {
     const bytes = reader.readAsArrayBuffer(this.files[id].slice(offset, offset + out.length))
@@ -108,7 +113,9 @@ try {
       await step(3)
     }
     await step()
-    console.log('initial',lit())
+    const pixel=Array.from(ctx.getImageData(10,10,1,1).data)
+    console.log('initial',lit(),pixel)
+    check(pixel.join(',')==='0,51,102,255')
     check(lit()===1962)
     s.pause(1); await step(2); s.pause(0); await step()
     await key(13)
