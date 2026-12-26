@@ -59,7 +59,27 @@ const RENDER: abi::RenderExtentSupport = abi::RenderExtentSupport {
     flags: 0,
     reserved: 0,
 };
-const CAPABILITIES: abi::BehaviorQuery = abi::behaviors!(abi::CAP_CPU_SURFACE => 1, abi::CAP_TEXT_HOOK => 1, abi::CAP_ASYNC_TEXT => 1, abi::CAP_RENDER_EXTENT => 1, abi::CAP_NATIVE_EMBEDDED_TEXT => 1, abi::CAP_NATIVE_NAME_RESOURCES => 1, abi::CAP_AUTHORED_GALLERY_CLIP => 1);
+// Only the native scene path calls SceneOutput::prepare_sprites.
+macro_rules! capabilities {
+    ($($extra:expr => $version:expr),*) => {
+        abi::behaviors!(
+            abi::CAP_CPU_SURFACE => 1,
+            abi::CAP_TEXT_HOOK => 1,
+            abi::CAP_ASYNC_TEXT => 1,
+            abi::CAP_RENDER_EXTENT => 1,
+            abi::CAP_NATIVE_EMBEDDED_TEXT => 1,
+            abi::CAP_NATIVE_NAME_RESOURCES => 1,
+            abi::CAP_AUTHORED_GALLERY_CLIP => 1,
+            $($extra => $version,)*
+        )
+    };
+}
+
+#[cfg(not(target_os = "emscripten"))]
+const CAPABILITIES: abi::BehaviorQuery = capabilities!(abi::ASSET_UPSCALE_SERVICE => 1);
+#[cfg(target_os = "emscripten")]
+const CAPABILITIES: abi::BehaviorQuery = capabilities!();
+
 static SCHEMA: LazyLock<Schema> = LazyLock::new(|| {
     let source = crate::provider::musica_fields();
     let mut all_choices = Vec::new();
