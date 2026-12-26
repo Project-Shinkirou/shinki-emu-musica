@@ -6,6 +6,7 @@ export function open(module, query, host) {
   const asyncText = host.asyncText && host.settings?.translate_dialogue === true
   const session = module.openPortableSession({...host, asyncText}, {
     userFiles: ['save/musica/'],
+    boolSettings: ['text_shadow', 'bgm_muted'],
     audio: true,
   })
   // The Web UI may lack CJK fonts. Omit native save cards and settings

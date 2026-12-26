@@ -17,6 +17,18 @@
       "label": "Request translated dialogue (requires a configured provider)",
       "type": "bool",
       "default": false
+    },
+    {
+      "id": "text_shadow",
+      "label": "Dialogue shadow",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "id": "bgm_muted",
+      "label": "Mute background music",
+      "type": "bool",
+      "default": false
     }
   ],
   "userFiles": [

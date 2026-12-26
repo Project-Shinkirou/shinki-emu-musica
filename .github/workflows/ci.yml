@@ -35,6 +35,7 @@ jobs:
       version: ${{ steps.tag.outputs.version }}
       matrix: ${{ steps.matrix.outputs.matrix }}
       targets: ${{ steps.matrix.outputs.targets }}
+      web: ${{ steps.tag.outputs.web }}
     steps:
       - uses: actions/checkout@v7
         if: github.event_name == 'push' && github.ref_type == 'tag'
@@ -55,6 +56,8 @@ jobs:
             echo "::error::The tagged commit must be reachable from main."
             exit 1
           fi
+          web=$(git show "$GITHUB_SHA:.shinki/web-target.json" | jq -er '.target | select(. == "wasm32-unknown-emscripten")')
+          echo "web=$web" >> "$GITHUB_OUTPUT"
           printf 'version=%s\n' "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
       - name: Select the CI matrix
         id: matrix
@@ -80,7 +83,7 @@ jobs:
             rows=$(jq -c 'map(select(.target == "x86_64-unknown-linux-gnu"))' <<< "$rows")
           fi
           matrix=$(jq -c '{include: .}' <<< "$rows")
-          targets=$(jq -c 'map(.target) + ["aarch64-unknown-linux-ohos"]' <<< "$rows")
+          targets=$(jq -c 'map(.target) + ["aarch64-unknown-linux-ohos","wasm32-unknown-emscripten"]' <<< "$rows")
           printf 'matrix=%s\ntargets=%s\n' "$matrix" "$targets" >> "$GITHUB_OUTPUT"
 
   core:
@@ -112,8 +115,15 @@ jobs:
     with:
       version: ${{ needs.plan.outputs.version }}
 
+  web:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/web.yml
+    with:
+      target: ${{ needs.plan.outputs.web }}
+
   publish:
-    needs: [plan, core, ohos]
+    needs: [plan, core, ohos, web]
     if: github.repository_owner == 'Project-Shinkirou' && needs.plan.outputs.version != ''
     permissions:
       contents: write

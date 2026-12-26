@@ -31,7 +31,7 @@ brush.fillRect(0,0,1280,720)
 const bg = new File([await background.convertToBlob()], 'BG.png')
 const host = {
   canvas, asyncText:true, sampleRate: 48000, audioClock: 1,
-  paths: ['ScR/Start.SC','bgm/tone.wav','bg/BG.png'], files: [new File(['.stage * BG.png 0 0\r\n.playBGM tone.wav[50,-100]\r\n.message 1  Guide Choose a trail\r\n.select Hill:hill Lake:lake\r\n.label hill\r\n.message 2  Guide Summit\r\n.end\r\n.label lake\r\n.message 3  Guide Shore\r\n.end\r\n'], 'Start.SC'),tone(),bg],
+  paths: ['ScR/Start.SC','bgm/tone.wav','bg/BG.png'], files: [new File(['.setglobal route = 9\r\n.stage * BG.png 0 0\r\n.playBGM tone.wav[50,-100]\r\n.message 1  Guide Choose a trail\r\n.select Hill:hill Lake:lake\r\n.label hill\r\n.message 2  Guide Summit\r\n.end\r\n.label lake\r\n.message 3  Guide Shore\r\n.end\r\n'], 'Start.SC'),tone(),bg],
   saves: new Map(),
   readAt(id, offset, out) {
     const bytes = reader.readAsArrayBuffer(this.files[id].slice(offset, offset + out.length))
@@ -83,7 +83,7 @@ try {
     return n
   }
   for(let pass=0;pass<2;pass++){
-    host.settings = {translate_dialogue: pass === 1}
+    host.settings = pass ? {translate_dialogue:true} : {text_shadow:false}
     host.saves.clear()
     if (opfs) {
       for await (const [name, handle] of opfs.entries()) {
@@ -92,6 +92,12 @@ try {
     }
     const keys = await request(db.transaction('files').objectStore('files').getAllKeys())
     for(const key of keys) host.saves.set(key,await request(db.transaction('files').objectStore('files').get(key)))
+    if(pass){
+      const progress=JSON.parse(new TextDecoder().decode(host.saves.get('save/musica/progress-v1.json')))
+      check(progress.configuration.text_shadow===false)
+      check(progress.viewed.includes('bg.png') && progress.globals.route===9)
+      console.log('restored gallery entry and global', progress.viewed, progress.globals.route)
+    }
     const s=m.openPortableSession(host,{audio:true,userFiles:['save/musica/']})
     check(s.menuActions().some(item=>item.control===0x1001 && item.label==='Quick save'))
     check(!s.menuActions().some(item=>[0x1003,0x1004,0x1008].includes(item.control)))

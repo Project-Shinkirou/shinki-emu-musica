@@ -4,6 +4,17 @@ use shinki_emu_abi as abi;
 const SETTINGS: &str = "save/musica/sysparams.txt";
 const QUICK: &[u8] = b"quickSaveFileNumber";
 
+// Loose projects have no native installation identity. Keep their metadata
+// separate from native saves. All writes still use the same FileCommitV1.
+const PROGRESS: &str = "save/musica/progress-v1.json";
+const LIMIT: usize = 2 << 20;
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Progress {
+    viewed: std::collections::BTreeSet<String>,
+    globals: BTreeMap<String, i64>,
+    configuration: Option<crate::MusicaConfigState>,
+}
 struct Pending {
     id: u32,
     slot: u32,
@@ -13,8 +24,8 @@ struct Pending {
 }
 pub(crate) struct SessionFiles {
     files: Arc<Services>,
-    // Like read flags, gallery progress is scoped to this open session.
-    viewed: std::collections::BTreeSet<String>,
+    progress: Progress,
+    dirty: bool,
     flags: BTreeMap<String, ReadBitmap>,
     settings: Properties,
     sequence: u32,
@@ -30,10 +41,19 @@ impl SessionFiles {
             .transpose()
             .map_err(core_error)?
             .unwrap_or_default();
+        let progress: Progress = read_file(&files, PROGRESS, LIMIT)?
+            .map(|b| serde_json::from_slice(&b))
+            .transpose()
+            .map_err(|_| failed())?
+            .unwrap_or_default();
+        if progress.globals.len() > 4096 || progress.viewed.len() > 65536 {
+            return Err(failed());
+        }
         Ok(Self {
             files,
             settings,
-            viewed: Default::default(),
+            progress,
+            dirty: false,
             flags: Default::default(),
             sequence: 0,
             pending: None,
@@ -62,8 +82,18 @@ impl SessionFiles {
     pub fn edition(&self) -> Option<EdenEdition> {
         Some(EdenEdition::Japanese)
     }
-    pub fn has_viewed_cg(&self, name: &str) -> bool {
-        self.viewed.contains(name)
+    pub(super) fn restore_progress(&self, vm: &mut crate::MusicaVm) -> SessionResult<()> {
+        vm.replace_global_variables(self.progress.globals.clone());
+        if let Some(mut config) = self.progress.configuration.clone() {
+            // Browser fullscreen belongs to Manager and needs a user gesture.
+            config.fullscreen = false;
+            vm.set_config(config).map_err(|_| failed())?;
+        }
+        Ok(())
+    }
+    pub fn has_viewed_cg(&self, uri: &str) -> bool {
+        uri.strip_prefix("musica:/bg/")
+            .is_some_and(|name| self.progress.viewed.contains(&name.to_ascii_lowercase()))
     }
     pub fn read_flags(&self, stem: &str) -> SessionResult<Option<ReadBitmap>> {
         Ok(self.flags.get(stem).copied())
@@ -72,11 +102,24 @@ impl SessionFiles {
         self.flags.insert(stem.into(), *bits);
         Ok(())
     }
-    pub fn store_globals(&mut self, _: &BTreeMap<String, i64>) -> SessionResult<()> {
-        Err(readonly())
+    pub fn store_globals(&mut self, globals: &BTreeMap<String, i64>) -> SessionResult<()> {
+        if !self.writable() {
+            return Err(readonly());
+        }
+        if globals.len() > 4096 {
+            return Err(failed());
+        }
+        self.progress.globals.clone_from(globals);
+        self.dirty = true;
+        Ok(())
     }
     pub fn record_cg(&mut self, name: &str) -> SessionResult<()> {
-        self.viewed.insert(name.to_owned());
+        if self.progress.viewed.insert(name.to_ascii_lowercase()) && self.writable() {
+            if self.progress.viewed.len() > 65536 {
+                return Err(failed());
+            }
+            self.dirty = true;
+        }
         Ok(())
     }
     pub fn uses_slot_banks(&self) -> SessionResult<bool> {
@@ -88,8 +131,14 @@ impl SessionFiles {
     pub fn store_quick_cursor(&mut self, _: u32) -> SessionResult<()> {
         Err(readonly())
     }
-    pub fn store_configuration(&mut self, _: &crate::MusicaConfigState) -> SessionResult<()> {
-        Err(readonly())
+    pub fn store_configuration(&mut self, config: &crate::MusicaConfigState) -> SessionResult<()> {
+        if !self.writable() {
+            return Err(readonly());
+        }
+        config.validate().map_err(|_| failed())?;
+        self.progress.configuration = Some(config.clone());
+        self.dirty = true;
+        Ok(())
     }
     pub fn card(&self, _: u32) -> SessionResult<Option<crate::storage::SaveCard>> {
         Err(readonly())
@@ -144,6 +193,26 @@ impl SessionFiles {
     }
     pub fn defer_cursor(&mut self, next: u32, line: u32) -> SessionResult<()> {
         self.pending.as_mut().ok_or_else(failed)?.cursor = Some((next, line));
+        Ok(())
+    }
+    // Coalesce changes from one VM turn. A slot sequence always runs to
+    // completion before another file can be submitted.
+    fn flush_progress(&mut self) -> SessionResult<()> {
+        if self.pending.is_none() && self.dirty {
+            let data = serde_json::to_vec(&self.progress).map_err(|_| failed())?;
+            if data.len() > LIMIT {
+                return Err(failed());
+            }
+            let id = self.submit(PROGRESS, &data)?;
+            self.pending = Some(Pending {
+                id,
+                slot: 0,
+                sav: None,
+                cursor: None,
+                settings: None,
+            });
+            self.dirty = false;
+        }
         Ok(())
     }
     // Exactly one outstanding receipt. A failed write never triggers its
@@ -202,6 +271,7 @@ impl crate::session::MusicaSession {
             self.quick_cursor = next;
             self.last_quick_save_pc_line = Some(line);
         }
+        self.native.flush_progress()?;
         Ok(self.native.pending.is_some())
     }
 }

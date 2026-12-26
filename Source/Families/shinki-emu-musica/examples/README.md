@@ -29,31 +29,6 @@ It indexes scr, bg, st, sys, se, bgm and voice case-insensitively and
 reads individual files on demand (64 MiB limit). The 1280x720 CPU renderer
 supports glyphs and basic sprites. Video and commercial content are unverified.
 
-    cargo +stable rustc -j2 --locked --target wasm32-unknown-emscripten -p shinki-emu-musica --example plain_turn -- -C link-arg=-fwasm-exceptions -C link-arg=-sEXIT_RUNTIME=1 -C link-arg=-sALLOW_MEMORY_GROWTH=1 -C link-arg=-sSTACK_SIZE=8388608 -C link-arg=-sINITIAL_MEMORY=134217728
-    cargo +stable run -j2 --locked -p shinki-emu-musica --example plain_turn
-
-Serve the generated debug/examples/plain_turn.js and plain_turn.wasm together
-on loopback. Load plain_turn.js as a classic script. The console must report
-six nonempty frames and both endings (Summit and Shore), then exit with 0.
-The script uses the public parser, VM, packaged font renderer and CPU scene
-command implementation. It calls the VM directly and has no mounted assets.
-It exercises neither Manager nor the session ABI.
-
-CPU rendering currently accepts opaque logical-size targets, clears, translated
-clips, rectangles and unrotated alpha glyph runs. Other drawing modes fail.
-The native build retains CoreKit GPU output. The full producer build only
-checks linkage. Keep it outside every catalog and feed, as with the old host
-prototype. The default build has no ordinary session factory.
-
-## Private session integration
-
-The Emscripten-only plain-session-test feature enables an authored test session.
-It reads scr/trail.sc (up to 64 KiB) and optional bgm/tone.wav (up to 1 MiB)
-through FileTreeV1. The script drives the same VM, MusicaSession, Scene,
-cooperative mixer and scheduler used by the producer. Only a 1280 by 720
-logical canvas and the CPU text subset are supported. No commercial content,
-video, native profiles, package installation or release feed is covered.
-
     python web/build.py --debug
     python Source/Families/shinki-emu-musica/examples/plain_browser.py web PATH_TO_MANAGER/core-loader.js
 
@@ -61,7 +36,7 @@ Repeat with --opfs for the second storage backend.
 
 The test launches a fresh Chrome profile, serves only a temporary directory
 on loopback, and uses the Manager loader plus the CoreKit portable adapter.
-It authors its own Shift-JIS-compatible script and 48 kHz sine wave. The
+It authors its own Shift-JIS-compatible script, PNG and 48 kHz sine wave. The
 Worker drains PCM and acknowledges cumulative frames in the test. It does
 not exercise an audio device, the Manager installation UI or a real game.
 
@@ -71,5 +46,17 @@ point. The session polls FileCommitV1 once per turn while a receipt is due,
 then submits the next file only after OK. A failed PNG blocks the SAV.
 An accepted SAV may outlive a failed cursor update. Closing before dispatch
 cancels the pending request. Without the service, autosaves are disabled and
-manual writes fail. Read flags remain session-local. Gallery, configuration,
-global variables and save cards have no persistent browser backend.
+manual writes fail. Read flags remain session-local. The loose project records
+viewed image names, global variables and any applied VM configuration
+in save/musica/progress-v1.json. Browser fullscreen remains a host action.
+Standalone scripts do not expose a native title, settings page, gallery
+browser or save-card screen.
+
+Use python web/build.py without --debug for an optimized build. The manual
+Web validation workflow checks both storage modes without publishing.
+For Web discovery the Manager checks the first 16 KiB of scr/start.sc.
+It requires numbered dialogue and an ending plus either a selection with
+both destination labels or a PNG stage with a parameterized BGM command.
+This conservative subset can miss projects that start with a long prelude.
+The Web target only opens loose resources. Native packaged projects, movie
+decoding and subtitle overlays require separate provider and media support.

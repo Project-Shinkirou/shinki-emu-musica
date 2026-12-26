@@ -1,6 +1,11 @@
 name: Musica Web validation
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      target:
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -50,3 +55,20 @@ jobs:
             "$RUNNER_TEMP/browser/bin/python" musica/Source/Families/shinki-emu-musica/examples/plain_browser.py \
               musica/web Manager/Platforms/Web/core-loader.js "${flags[@]}"
           done
+
+      - name: Stage the tagged core using the shared receipt writer
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          WEB_TARGET: ${{ inputs.target }}
+        run: |
+          python3 -B musica/web/package_runner.py Manager runner
+          python3 -B CoreKit/tools/core-ci/stage_web.py \
+            --source musica --repo "https://github.com/$GITHUB_REPOSITORY" --commit "$(git -C musica rev-parse HEAD)" \
+            --target "$WEB_TARGET" --plugin shinki.emu.musica --version "$GITHUB_REF_NAME" \
+            --bundle runner/v2/shinki.emu.musica-web.zip --output staged-web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: standalone-shinki.emu.musica-${{ inputs.target }}
+          path: staged-web/
+          if-no-files-found: error

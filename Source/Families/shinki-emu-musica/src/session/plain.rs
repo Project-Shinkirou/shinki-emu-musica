@@ -182,14 +182,36 @@ fn read_file(files: &Services, path: &str, limit: usize) -> SessionResult<Option
     ))
 }
 
-pub(crate) fn prepare(files: Services) -> SessionResult<Prepared> {
+pub(crate) fn prepare(
+    files: Services,
+    settings: &[shinki_emu_sdk::runtime::ConfigEntry],
+) -> SessionResult<Prepared> {
     const URI: &str = "musica:/scr/start.sc";
     let files = Arc::new(files);
     let archive = Arc::new(SessionAssets::mount(files.clone())?);
     let loaded = load_script(&archive, URI, ScriptEncoding::ShiftJis)?;
     let primary_encoding = loaded.script.encoding;
-    let vm = crate::MusicaVm::new(URI.into(), loaded.hash, loaded.script, 1)
+    let mut vm = crate::MusicaVm::new(URI.into(), loaded.hash, loaded.script, 1)
         .map_err(|_| error("SHINKI_EMU_MUSICA_SCRIPT", "invalid entry script"))?;
+    let mut native = SessionFiles::open(files)?;
+    native.restore_progress(&mut vm)?;
+    let mut config = vm.config().clone();
+    for entry in settings {
+        if let shinki_emu_sdk::runtime::ConfigValue::Bool(value) = &entry.value {
+            match entry.id.as_str() {
+                "text_shadow" => config.text_shadow = *value,
+                "bgm_muted" => config.bgm_muted = *value,
+                _ => {}
+            }
+        }
+    }
+    if config != *vm.config() {
+        vm.set_config(config.clone())
+            .map_err(|_| error("SHINKI_EMU_MUSICA_CONFIG", "invalid Web configuration"))?;
+        if native.writable() {
+            native.store_configuration(&config)?;
+        }
+    }
     let scene = Scene::new_scaled(
         Default::default(),
         archive.clone(),
@@ -204,16 +226,16 @@ pub(crate) fn prepare(files: Services) -> SessionResult<Prepared> {
         archive,
         vm,
         scene,
-        audio_preferences: Default::default(),
-        progress_in_background: false,
-        text_shadow: false,
+        audio_preferences: config.audio_preferences(),
+        progress_in_background: config.progress_in_background,
+        text_shadow: config.text_shadow,
         title_launch: false,
         logical_width: 1280,
         logical_height: 720,
         raster_width: 1280,
         raster_height: 720,
         primary_encoding,
-        native: SessionFiles::open(files)?,
+        native,
         cache_directory: None,
     })
 }

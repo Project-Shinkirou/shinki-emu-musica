@@ -43,7 +43,7 @@ pub(crate) unsafe fn open(
     };
     request.validate()?;
     let lease = crate::session::lease::SessionLease::acquire()?;
-    let prepared = crate::session::plain::prepare(files)?;
+    let prepared = crate::session::plain::prepare(files, &request.configuration)?;
     let (_, session) = prepared.finish(request, launch.replacement, lease)?;
     let mut session = Box::new(session);
     let shared = publish(&mut session, window.suspended != 0, &services)?;
