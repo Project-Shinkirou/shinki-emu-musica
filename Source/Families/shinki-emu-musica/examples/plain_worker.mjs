@@ -203,6 +203,16 @@ try {
       check(rgba.join(',')==='224,96,32,255')
     } finally { session.free() }
   }
+  // The included script uses the same size checks as the entry script.
+  for (const size of [0, 16 * 1024 * 1024 + 1]) {
+    const files = [project.files[0], new File([new Uint8Array(size)], 'INTRO.sc')]
+    let failure = ''
+    try {
+      m.openPortableSession({...project, paths:project.paths.slice(0,2), files}, options).free()
+    } catch(e) { failure = String(e) }
+    console.log('invalid include', size, failure)
+    check(failure.includes('asset size is outside the supported bound'))
+  }
   let missing=false
   try {m.openPortableSession({...project,paths:project.paths.slice(1),files:project.files.slice(1)},options).free()}
   catch(e){console.log('missing entry',String(e));missing=String(e).includes('scr/start.sc')}

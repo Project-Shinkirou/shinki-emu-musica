@@ -3,7 +3,7 @@
 use super::{portable::Services, start::Prepared};
 use crate::{
     CoreError, ScriptEncoding,
-    scene::{Scene, core_error, error},
+    scene::{Scene, core_error, error, read_checked_asset},
     script_loader::LoadedScript,
 };
 use roukaku_byte_source::OwnedByteBuffer;
@@ -130,17 +130,9 @@ pub(crate) fn read_asset(
     uri: &str,
     limit: u64,
 ) -> SessionResult<OwnedByteBuffer> {
-    let size = assets.stat(uri).map_err(core_error)?.size;
-    if size == 0 || size > limit.min(64 << 20) {
-        return Err(error(
-            "SHINKI_EMU_MUSICA_ASSET_BOUND",
-            "invalid loose asset size",
-        ));
-    }
-    assets
-        .read_range(uri, 0, size)
-        .map(|r| r.bytes)
-        .map_err(core_error)
+    read_checked_asset(assets.stat(uri).map(|s| s.size), limit, |size| {
+        assets.read_range(uri, 0, size).map(|r| r.bytes)
+    })
 }
 pub(crate) fn load_script(
     assets: &SessionAssets,

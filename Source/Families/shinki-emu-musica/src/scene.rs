@@ -42,17 +42,47 @@ pub(crate) fn read_mounted_asset(
     uri: &str,
     limit: u64,
 ) -> SessionResult<OwnedByteBuffer> {
-    let stat = archive.stat(uri).map_err(core_error)?;
-    if stat.size == 0 || stat.size > limit.min(MAX_ASSET_BYTES) {
+    read_checked_asset(archive.stat(uri).map(|s| s.size), limit, |size| {
+        archive.read_range(uri, 0, size).map(|r| r.bytes)
+    })
+}
+
+pub(crate) fn read_checked_asset(
+    size: Result<u64, crate::CoreError>,
+    limit: u64,
+    read: impl FnOnce(u64) -> Result<OwnedByteBuffer, crate::CoreError>,
+) -> SessionResult<OwnedByteBuffer> {
+    let size = size.map_err(core_error)?;
+    if size == 0 || size > limit.min(MAX_ASSET_BYTES) {
         return Err(error(
             "SHINKI_EMU_MUSICA_ASSET_BOUND",
             "asset size is outside the supported bound",
         ));
     }
-    archive
-        .read_range(uri, 0, stat.size)
-        .map(|r| r.bytes)
-        .map_err(core_error)
+    let bytes = read(size).map_err(core_error)?;
+    if bytes.len() as u64 != size {
+        return Err(error(
+            "SHINKI_EMU_MUSICA_ASSET_SIZE",
+            "asset length differs from its declared size",
+        ));
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+#[test]
+fn checked_asset_requires_a_complete_bounded_read() {
+    for size in [0, MAX_ASSET_BYTES + 1] {
+        assert!(read_checked_asset(Ok(size), u64::MAX, |_| unreachable!()).is_err());
+    }
+    assert!(read_checked_asset(Ok(4), 3, |_| unreachable!()).is_err());
+    for len in [2, 3, 4] {
+        let result = read_checked_asset(Ok(3), 3, |size| {
+            assert_eq!(size, 3);
+            Ok(vec![1u8; len].into())
+        });
+        assert_eq!(result.is_ok(), len == 3);
+    }
 }
 
 #[cfg(target_os = "emscripten")]
