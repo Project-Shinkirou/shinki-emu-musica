@@ -1,0 +1,160 @@
+async function openModule() {
+  const wasm = await (await fetch('./core.wasm')).arrayBuffer()
+
+  const {instantiate} = await import('./loader.mjs')
+  const glue = await (await fetch('./module.mjs')).arrayBuffer()
+  const adapter = 'export const open = (m, query, host, opts) => m.openPortableSession(host, opts)'
+  const loaded = await instantiate({glue, wasm, adapter})
+  return {...loaded.module, openPortableSession: (host, opts) =>
+      loaded.adapter.open(loaded.module, loaded.query, host, opts)}
+
+}
+
+function check(value) {
+  if (!value) throw Error('Portable session assertion failed')
+}
+const canvas = new OffscreenCanvas(1280, 720)
+const reader = new FileReaderSync()
+const writes = []
+function tone() {
+ const n=48000, bytes=new Uint8Array(44+2*n), v=new DataView(bytes.buffer)
+ for(const [at,text] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])bytes.set(new TextEncoder().encode(text),at)
+ for(const [at,num] of [[4,bytes.length-8],[16,16],[24,n],[28,2*n],[40,2*n]])v.setUint32(at,num,true)
+ for(const [at,num] of [[20,1],[22,1],[32,2],[34,16]])v.setUint16(at,num,true)
+ for(let i=0;i<n;i++)v.setInt16(44+2*i,Math.round(4000*Math.sin(i*440*Math.PI*2/n)),true)
+ return new File([bytes],'tone.wav')
+}
+const host = {
+  canvas, sampleRate: 48000, audioClock: 1,
+  paths: ['ScR/Start.SC','bgm/tone.wav'], files: [new File(['.playBGM tone.wav[50,-100]\r\n.message 1  Guide Choose a trail\r\n.select Hill:hill Lake:lake\r\n.label hill\r\n.message 2  Guide Summit\r\n.end\r\n.label lake\r\n.message 3  Guide Shore\r\n.end\r\n'], 'Start.SC'),tone()],
+  saves: new Map(),
+  readAt(id, offset, out) {
+    const bytes = reader.readAsArrayBuffer(this.files[id].slice(offset, offset + out.length))
+    out.set(new Uint8Array(bytes))
+    return bytes.byteLength
+  },
+  write(path, bytes) { writes.push([path, bytes]) },
+  remove(path) { writes.push([path, null]) },
+}
+const request = r => new Promise((resolve, reject) => {
+  r.onsuccess = () => resolve(r.result)
+  r.onerror = () => reject(r.error)
+})
+try {
+  const dbOpen = indexedDB.open('musica-test', 1)
+  dbOpen.onupgradeneeded = () => dbOpen.result.createObjectStore('files')
+  const db = await request(dbOpen)
+  const opfs = location.hash.endsWith('-opfs')
+    ? await (await navigator.storage.getDirectory()).getDirectoryHandle('trial', {create:true})
+    : null
+  const receipts = []
+  const attempts = []
+  let failNext = false
+  host.commitFile = async (name, bytes) => {
+    attempts.push(name)
+    console.log('commit', name, bytes.length)
+    if (failNext) {failNext = false; return false}
+    if (opfs) {
+      const handle = await opfs.getFileHandle(name.split('/').at(-1), {create:true})
+      const stream = await handle.createWritable()
+      await stream.write(bytes)
+      await stream.close()
+      receipts.push(name)
+      return true
+    }
+    const tx = db.transaction('files','readwrite')
+    tx.objectStore('files').put(bytes, name)
+    await new Promise((resolve,reject) => {tx.oncomplete=resolve;tx.onabort=reject})
+    receipts.push(name)
+    return true
+  }
+  const m = await openModule()
+  console.log(opfs ? 'OPFS' : 'IndexedDB')
+  const ctx = canvas.getContext('2d', {willReadFrequently:true})
+  const lit = () => {
+    const p = ctx.getImageData(0,0,1280,720).data
+    let n = 0
+    for(let i=0;i<p.length;i+=4) if(p[i]) n++
+    return n
+  }
+  for(let pass=0;pass<2;pass++){
+    host.saves.clear()
+    if (opfs) {
+      for await (const [name, handle] of opfs.entries()) {
+        host.saves.set('save/musica/'+name,new Uint8Array(await (await handle.getFile()).arrayBuffer()))
+      }
+    }
+    const keys = await request(db.transaction('files').objectStore('files').getAllKeys())
+    for(const key of keys) host.saves.set(key,await request(db.transaction('files').objectStore('files').get(key)))
+    const s=m.openPortableSession(host,{audio:true,userFiles:['save/musica/']})
+    let audible=0,time=0,epoch,played=0
+    async function step(n=12) {
+      for(let i=0;i<n;i++){
+        s.step(time+=16)
+        const block=new Float32Array(1536)
+        const receipt=m.renderAudio(block)
+        if(block.some(v=>Math.abs(v)>0.00001)) audible++
+        if(receipt){
+          if(epoch!==receipt.epoch){epoch=receipt.epoch;played=0}
+          m.acknowledgeAudio(epoch,played+=receipt.frames)
+        }
+        await new Promise(r=>setTimeout(r,4))
+      }
+    }
+    async function key(code) {
+      s.input(4,0,0,code)
+      await step()
+      s.input(5,0,0,code)
+      await step(3)
+    }
+    await step()
+    console.log('initial',lit())
+    check(lit()===1962)
+    s.pause(1); await step(2); s.pause(0); await step()
+    await key(13)
+    console.log('choice',lit())
+    check(lit()===1014)
+    if(pass) await key(40)
+    await key(13)
+    console.log('branch',lit(),'nonzero',audible,'played',played)
+    check(audible>0 && lit()===(pass?1234:1420))
+    if(!pass){
+      s.control(0x1001)
+      await step(28)
+      console.log('saved',JSON.stringify(receipts))
+      check(receipts.slice(-3).join(',')==='save/musica/1.png,save/musica/1.sav,save/musica/sysparams.txt')
+    } else {
+      s.control(0x1002)
+      await step()
+      console.log('restored',lit())
+      check(lit()===1420)
+    }
+    s.free()
+  }
+  // Fail an automatic PNG and observe the receipt on the following turn.
+  const before=attempts.length
+  failNext=true
+  const options={audio:true,userFiles:['save/musica/']}
+  const failed=m.openPortableSession(host,options)
+  for(let t=0;t<12;t++) failed.step(t*16)
+  failed.input(4,0,0,13)
+  failed.step(200)
+  await new Promise(r=>setTimeout(r,20))
+  let rejected=false
+  try {failed.step(216)} catch {rejected=true}
+  failed.free()
+  check(rejected && attempts.length===before+1 && attempts.at(-1)==='save/musica/0.png')
+  console.log('rejected PNG blocked SAV')
+  // Closing within the same JS task cancels before commitFile is dispatched.
+  const cancelled=m.openPortableSession(host,options)
+  for(let t=0;t<12;t++) cancelled.step(t*16)
+  cancelled.input(4,0,0,13)
+  cancelled.step(200)
+  cancelled.free()
+  await new Promise(r=>setTimeout(r,20))
+  check(attempts.length===before+1)
+  console.log('close before dispatch issued no write')
+  check(writes.length===0)
+  db.close()
+  postMessage('PASS')
+} catch(e){postMessage(String(e.stack||e))}

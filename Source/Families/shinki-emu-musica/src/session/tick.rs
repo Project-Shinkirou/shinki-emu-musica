@@ -133,6 +133,11 @@ impl MusicaSession {
         }
         let event = self.vm.step(tick).map_err(vm_error)?;
         if let Some(checkpoint) = self.vm.take_native_autosave() {
+            #[cfg(target_os = "emscripten")]
+            if self.native.writable() {
+                self.auto_save(checkpoint)?;
+            }
+            #[cfg(not(target_os = "emscripten"))]
             self.auto_save(checkpoint)?;
         }
         let event = self.semantic_event(event)?;
@@ -195,7 +200,7 @@ impl MusicaSession {
                     })?;
                 let uri = format!("musica:/scr/{file}");
                 let loaded =
-                    crate::script_loader::load_script(&self.archive, &uri, self.primary_encoding)?;
+                    crate::session::load_script(&self.archive, &uri, self.primary_encoding)?;
                 let encoding = loaded.script.encoding;
                 self.vm
                     .replace_script(uri, loaded.hash, loaded.script, label)

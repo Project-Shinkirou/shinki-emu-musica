@@ -1,11 +1,17 @@
 mod config;
 use crate::{
-    MusicaMountedVfs, MusicaRuntimeState, MusicaTextRenderer, profile::MusicaTextureOverrides,
+    MusicaRuntimeState, MusicaTextRenderer, profile::MusicaTextureOverrides,
+    session::SessionAssets as MusicaMountedVfs,
 };
 use roukaku_byte_source::OwnedByteBuffer;
 use roukaku_media_core::{BlendMode, Extent2D, MaskRevealMode, RectI, SceneCommand, TextureFrame};
 use roukaku_platform::SceneFrame;
 use shinki_emu_abi as abi;
+#[cfg(target_os = "emscripten")]
+pub(crate) mod cpu;
+#[cfg(target_os = "emscripten")]
+use cpu::SceneOutput;
+#[cfg(not(target_os = "emscripten"))]
 use shinki_emu_sdk::gpu_scene::SceneOutput;
 use shinki_emu_sdk::runtime::{SessionError, SessionResult};
 use shinki_emu_sdk::{SceneTextureResidency, StageCanvas, TextureAsset, TextureCache};
@@ -29,8 +35,10 @@ mod wscroll2;
 #[cfg(test)]
 mod tests;
 
-pub(crate) fn read_asset(
-    archive: &MusicaMountedVfs,
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) use read_mounted_asset as read_asset;
+pub(crate) fn read_mounted_asset(
+    archive: &crate::MusicaMountedVfs,
     uri: &str,
     limit: u64,
 ) -> SessionResult<OwnedByteBuffer> {
@@ -47,6 +55,8 @@ pub(crate) fn read_asset(
         .map_err(core_error)
 }
 
+#[cfg(target_os = "emscripten")]
+pub(crate) use crate::session::plain::read_asset;
 pub(crate) fn core_error(e: crate::CoreError) -> SessionError {
     SessionError::invalid(e.code(), e.message())
 }
@@ -232,13 +242,13 @@ impl Scene {
     }
 
     pub(crate) fn capture(&self) -> SessionResult<Arc<[u8]>> {
+        #[cfg(not(target_os = "emscripten"))]
         if self.output.is_hosted() {
-            self.output.capture()
-        } else {
-            self.cpu_pixels
-                .clone()
-                .ok_or_else(|| error("SHINKI_EMU_MUSICA_CAPTURE", "no rendered frame to capture"))
+            return self.output.capture();
         }
+        self.cpu_pixels
+            .clone()
+            .ok_or_else(|| error("SHINKI_EMU_MUSICA_CAPTURE", "no rendered frame to capture"))
     }
 
     pub(crate) fn set_configured_font(
@@ -573,6 +583,7 @@ impl Scene {
             .canvas
             .viewport_rect()
             .map_err(|_| error("SHINKI_EMU_MUSICA_CANVAS", "stage viewport is invalid"))?;
+        #[cfg(not(target_os = "emscripten"))]
         self.output
             .prepare_sprites(&mut self.texture_residency, self.canvas, &mut commands, &[])
             .map_err(|mut cause| {
@@ -581,6 +592,10 @@ impl Scene {
                 }
                 cause
             })?;
+        #[cfg(target_os = "emscripten")]
+        self.texture_residency
+            .prepare(&mut commands)
+            .map_err(|cause| error("SHINKI_EMU_MUSICA_TEXTURE_RESIDENCY", &cause.to_string()))?;
         let mut mapped = Vec::with_capacity(commands.len() + 4);
         // The viewport is a raster-space boundary. Push it while the command
         // stack is still in identity space, then map logical commands into

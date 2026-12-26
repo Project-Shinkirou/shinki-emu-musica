@@ -19,10 +19,8 @@ dynamic-plugin-export = ["dep:jni"]
 [dependencies]
 roukaku-legacy-media = { git = "https://github.com/Project-Shinkirou/RoukakuEngine", rev = "ff990a944414a4a518163dea42ac31315f1ade55" }
 shinki-emu-abi = { workspace = true, features = ["diagnostic-bridge"] }
-shinki-emu-sdk = { workspace = true, features = ["storage", "audio", "runtime", "gpu-render"] }
+shinki-emu-sdk = { workspace = true, features = ["storage", "audio", "runtime"] }
 roukaku-platform = { workspace = true }
-roukaku-platform-common = { workspace = true }
-pollster.workspace = true
 roukaku-core = { workspace = true }
 roukaku-byte-source = { workspace = true }
 shinki-emu-musica-keys.workspace = true
@@ -46,7 +44,6 @@ toml = "1.1.8"
 sha2.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-wgpu.workspace = true
 
 time = { workspace = true, features = ["local-offset"] }
 tempfile.workspace = true
@@ -62,8 +59,14 @@ postcard.workspace = true
 parking_lot = "0.13.0"
 
 # OHOS uses the SDK's OHAudio backend instead of its CPAL backend.
-[target.'cfg(not(target_env = "ohos"))'.dependencies]
+[target.'cfg(not(any(target_env = "ohos", target_os = "emscripten")))'.dependencies]
 shinki-emu-sdk = { workspace = true, features = ["audio", "device-audio", "runtime"] }
+
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+shinki-emu-sdk = { workspace = true, features = ["gpu-render"] }
+roukaku-platform-common = { workspace = true }
+pollster.workspace = true
+wgpu.workspace = true
 
 [build-dependencies]
 shinki-emu-build.workspace = true

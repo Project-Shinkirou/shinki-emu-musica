@@ -269,13 +269,21 @@ impl Scene {
         overrides: &MusicaTextureOverrides,
         uri: &str,
     ) -> SessionResult<TextureAsset> {
+        #[cfg(not(target_os = "emscripten"))]
         let variant = archive.texture_variants.get(uri);
+        #[cfg(target_os = "emscripten")]
+        let (source, replacement) = (uri, overrides.get(uri));
+        #[cfg(not(target_os = "emscripten"))]
         let (source, replacement) = match variant {
             Some(variant) => (variant.source.as_str(), Some(&variant.path)),
             None => (uri, overrides.get(uri)),
         };
         let native = Self::native_texture(archive, textures, sources, source)?;
-        if variant.is_some() && !native.geometry.is_png {
+        #[cfg(not(target_os = "emscripten"))]
+        let is_variant = variant.is_some();
+        #[cfg(target_os = "emscripten")]
+        let is_variant = false;
+        if is_variant && !native.geometry.is_png {
             return Err(error(
                 "SHINKI_EMU_MUSICA_TEXTURE_VARIANT_SOURCE",
                 "texture variant requires an existing archive PNG source",
@@ -291,7 +299,7 @@ impl Scene {
                     "texture override source format is unsupported",
                 ));
             }
-            Self::replacement_texture(textures, uri, path, variant.is_some())?
+            Self::replacement_texture(textures, uri, path, is_variant)?
         } else {
             native.frame
         };

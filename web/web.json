@@ -1,0 +1,19 @@
+{
+  "target": "wasm32-unknown-emscripten",
+  "plugin_id": "shinki.emu.musica",
+  "family_id": "musica",
+  "display_name": "Shinki Musica (loose scripts)",
+  "version": "0.1.0-web.1",
+  "prebuilt": "out",
+  "license": "GPL-3.0-only",
+  "licenses": [
+    "LICENSE-GPL-3.0",
+    "LICENSE-APACHE",
+    "LICENSE-MIT"
+  ],
+  "settings": [],
+  "userFiles": [
+    "save/musica/"
+  ],
+  "abi_layout": "53484b4900040002"
+}

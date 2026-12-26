@@ -5,7 +5,10 @@ pub struct OpenRequest {
     pub session_epoch: u64,
     pub configuration: Vec<ConfigEntry>,
     pub initial_window: WindowState,
+    #[cfg(not(target_os = "emscripten"))]
     pub audio_output: Option<Box<dyn AudioSink>>,
+    #[cfg(target_os = "emscripten")]
+    pub audio_output: Option<super::portable::Pcm>,
 }
 
 impl OpenRequest {

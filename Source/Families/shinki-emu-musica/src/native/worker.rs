@@ -1,4 +1,5 @@
 use super::*;
+use crate::session::driver::{Driver, Turn};
 use crate::session::types::OpenRequest;
 use shinki_emu_sdk::runtime::{RuntimeStatus, WindowState};
 use std::{
@@ -13,9 +14,12 @@ pub(super) struct Launch {
     pub render_extent: abi::Extent,
     pub window: abi::WindowState,
     pub replacement: Option<text::TextBridge>,
+    #[cfg(not(target_os = "emscripten"))]
     pub gpu_host: Option<GpuSceneHost>,
+    #[cfg(not(target_os = "emscripten"))]
     pub cache_directory: Option<Arc<Path>>,
 }
+#[cfg(not(target_os = "emscripten"))]
 pub(super) fn run(
     graphics_owner: owner::GraphicsOwner,
     launch: Launch,
@@ -59,14 +63,14 @@ pub(super) fn run(
     };
     serve(session, window.suspended != 0, services, commands, ready)
 }
-/// Publishes the opened session to the C boundary and drives it until cancel.
-pub(super) fn serve(
-    mut session: crate::session::MusicaSession,
+#[cfg(target_os = "emscripten")]
+pub(super) mod cooperative;
+
+fn publish(
+    session: &mut crate::session::MusicaSession,
     suspended: bool,
-    services: Arc<text::ServiceContext>,
-    commands: Receiver<Command>,
-    ready: &SyncSender<Result<Arc<Shared>, Failure>>,
-) -> Result<(), Failure> {
+    services: &Arc<text::ServiceContext>,
+) -> Result<Arc<Shared>, Failure> {
     if suspended {
         session.native_pause(true)?;
     }
@@ -126,6 +130,19 @@ pub(super) fn serve(
         }),
         canvas,
     });
+    Ok(shared)
+}
+
+/// Publishes the opened session to the C boundary and drives it until cancel.
+#[cfg(not(target_os = "emscripten"))]
+pub(super) fn serve(
+    mut session: crate::session::MusicaSession,
+    suspended: bool,
+    services: Arc<text::ServiceContext>,
+    commands: Receiver<Command>,
+    ready: &SyncSender<Result<Arc<Shared>, Failure>>,
+) -> Result<(), Failure> {
+    let shared = publish(&mut session, suspended, &services)?;
     if ready.send(Ok(shared.clone())).is_err() {
         shared.cancel();
     }
@@ -168,127 +185,153 @@ fn fail(shared: &Shared, cause: &Failure, can_retry: bool) {
     state.flags = if can_retry { abi::SESSION_CAN_RETRY } else { 0 };
     state.error = cause.diagnostic();
 }
+#[cfg(not(target_os = "emscripten"))]
 fn pump(
     session: &mut crate::session::MusicaSession,
     shared: &Shared,
     commands: Receiver<Command>,
 ) -> Result<(), Failure> {
     let started = Instant::now();
-    let mut pump =
-        shinki_emu_sdk::native::pump::CommandPump::new(commands, Duration::from_millis(8));
-    let mut failed = false;
-    let mut paused = session.native_suspended();
-    let mut finished = false;
-    let mut pending_window = None;
-    let mut window_sequence = 0u64;
+    let mut pump = shinki_emu_sdk::native::pump::CommandPump::new(commands, Duration::from_millis(8));
+    let mut scheduler = Scheduler::new(session);
     while let Some(tick) = pump.next_tick(|| shared.services.is_cancelled()) {
         let command = tick.command;
         let elapsed = tick.elapsed_ns;
-        if let Some(Command::Control(control @ (abi::CONTROL_PAUSE | abi::CONTROL_RESUME))) =
-            &command
-        {
-            paused = *control == abi::CONTROL_PAUSE;
-            if let Err(cause) = session.native_pause(paused || failed) {
-                failed = true;
-                fail(shared, &cause.into(), false);
-            }
-            if !failed {
-                // A finished game stays finished; host pause/resume only gates audio.
-                shared
-                    .state
-                    .lock()
-                    .map_err(|_| invalid(abi::PANICKED))?
-                    .state = if finished {
-                    abi::SESSION_FINISHED
-                } else if paused {
-                    abi::SESSION_PAUSED
-                } else {
-                    abi::SESSION_RUNNING
-                };
-            }
-            pump.reset_clock();
-            continue;
+        scheduler.step(
+            session,
+            shared,
+            command,
+            elapsed,
+            || started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64,
+            || pump.reset_clock(),
+        )?;
+    }
+    Ok(())
+}
+
+struct Scheduler {
+    driver: Driver,
+    pending_window: Option<(u64, shinki_emu_sdk::runtime::WindowCommand)>,
+    window_sequence: u64,
+}
+
+impl Scheduler {
+    fn new(session: &crate::session::MusicaSession) -> Self {
+        Self {
+            driver: Driver::new(session.native_suspended()),
+            pending_window: None,
+            window_sequence: 0,
         }
-        let recovering = failed;
-        let result = match command {
-            Some(Command::Control(abi::CONTROL_RETRY)) if pending_window.is_some() => Ok(None),
-            Some(Command::Control(abi::CONTROL_RETRY)) => session.native_retry().map(Some),
-            Some(Command::Control(_)) => return Err(invalid(abi::UNSUPPORTED)),
-            // The game ended itself; later input must not resume it while the host closes.
-            Some(Command::Input(_)) if finished => continue,
+    }
+
+    /// One turn, without waiting or reading a platform clock.
+    fn step(
+        &mut self,
+        session: &mut crate::session::MusicaSession,
+        shared: &Shared,
+        command: Option<Command>,
+        elapsed: u64,
+        timestamp: impl FnOnce() -> u64,
+        mut reset: impl FnMut(),
+    ) -> Result<(), Failure> {
+        let Self {
+            driver,
+            pending_window,
+            window_sequence,
+        } = self;
+        let turn = match &command {
+            Some(Command::Control(code)) => driver.control(*code, pending_window.is_some()),
             Some(Command::Input(events)) => {
-                // During a failed hook only native restore is actionable; ordinary
-                // gameplay input cannot commit choices or run half an operation.
-                let restore = events.iter().any(|event| {
-                    matches!(
-                        event,
-                        RuntimeEvent::Key {
-                            code: shinki_emu_sdk::runtime::KeyCode::F9,
-                            state: shinki_emu_sdk::runtime::KeyState::Pressed,
-                            ..
+                let mut suspended = None;
+                let mut restore = false;
+                for event in events {
+                    match event {
+                        RuntimeEvent::WindowSuspended { suspended: value } => {
+                            suspended = Some(*value)
                         }
-                    )
-                });
-                for event in &events {
-                    if let RuntimeEvent::WindowSuspended { suspended } = event {
-                        paused = *suspended;
+                        RuntimeEvent::Key {
+                            code: KeyCode::F9,
+                            state: KeyState::Pressed,
+                            ..
+                        } => restore = true,
+                        _ => {}
                     }
                 }
-                if failed && !restore {
-                    continue;
-                }
-                session
-                    .advance(if failed || paused { 0 } else { elapsed }, &events)
-                    .map(Some)
+                driver.input(elapsed, suspended, restore)
             }
-            None if failed || finished || paused => continue,
-            None => session.advance(elapsed, &[]).map(Some),
+            None => driver.tick(elapsed),
+        };
+        let recovering = driver.failed();
+        let result = match turn {
+            Turn::Idle => return Ok(()),
+            Turn::Pause(value) => {
+                if let Err(cause) = session.native_pause(value) {
+                    driver.fail();
+                    fail(shared, &cause.into(), false);
+                }
+                if !driver.failed() {
+                    shared
+                        .state
+                        .lock()
+                        .map_err(|_| invalid(abi::PANICKED))?
+                        .state = driver.status();
+                }
+                reset();
+                return Ok(());
+            }
+            Turn::Unsupported => return Err(invalid(abi::UNSUPPORTED)),
+            Turn::RetryWindow => Ok(None),
+            Turn::Retry => session.native_retry().map(Some),
+            Turn::Advance(ns) => {
+                let events = match &command {
+                    Some(Command::Input(events)) => events.as_slice(),
+                    _ => &[],
+                };
+                session.advance(ns, events).map(Some)
+            }
         };
         match result {
             Ok(response) => {
                 if recovering {
-                    session.native_pause(paused)?;
-                    pump.reset_clock();
+                    session.native_pause(driver.paused())?;
+                    reset();
                 }
-                failed = false;
+                driver.complete(
+                    response
+                        .as_ref()
+                        .map(|r| r.status == RuntimeStatus::Finished),
+                );
                 if let Some(response) = response {
-                    finished = response.status == RuntimeStatus::Finished;
                     if response.reset_clock {
-                        pump.reset_clock();
+                        reset();
                     }
                     if let Some(command) = response.window_command {
-                        window_sequence = window_sequence
+                        *window_sequence = window_sequence
                             .checked_add(1)
                             .ok_or_else(|| invalid(abi::INVALID_STATE))?;
-                        pending_window = Some((window_sequence, command));
+                        *pending_window = Some((*window_sequence, command));
                     }
                 }
-                if let Some((id, command)) = &pending_window {
+                if let Some((id, command)) = pending_window.as_ref() {
                     if let Err(cause) =
                         shinki_emu_sdk::native::window_request(&shared.services, *id, command)
                     {
-                        failed = true;
+                        driver.fail();
                         fail(
                             shared,
                             &cause,
                             matches!(cause.status, abi::CORE_ERROR | abi::CAPACITY),
                         );
                         session.native_pause(true)?;
-                        pump.reset_clock();
-                        continue;
+                        reset();
+                        return Ok(());
                     }
-                    pending_window = None;
-                    session.native_pause(paused)?;
-                    pump.reset_clock();
+                    *pending_window = None;
+                    session.native_pause(driver.paused())?;
+                    reset();
                 }
                 let mut state = shared.state.lock().map_err(|_| invalid(abi::PANICKED))?;
-                state.state = if finished {
-                    abi::SESSION_FINISHED
-                } else if paused {
-                    abi::SESSION_PAUSED
-                } else {
-                    abi::SESSION_RUNNING
-                };
+                state.state = driver.status();
                 state.flags = 0;
                 state.error = abi::Error::default();
                 drop(state);
@@ -296,17 +339,9 @@ fn pump(
                     let (_, pixels) = session.native_frame();
                     let pixels = pixels.ok_or_else(|| invalid(abi::INVALID_STATE))?;
                     let mut frame = cpu.latest.lock().map_err(|_| invalid(abi::PANICKED))?;
-                    if !Arc::ptr_eq(pixels, &frame.pixels) {
-                        frame.generation = frame
-                            .generation
-                            .checked_add(1)
-                            .ok_or_else(|| invalid(abi::INVALID_STATE))?;
-                        frame.pixels = pixels.clone();
-                        frame.timestamp_ns =
-                            started.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64;
-                    }
+                    frame.publish(pixels, timestamp).map_err(invalid)?;
                 }
-                if finished {
+                if driver.status() == abi::SESSION_FINISHED {
                     shared.services.invalidate();
                 }
             }
@@ -314,11 +349,11 @@ fn pump(
                 if cause.code.as_str() == "SHINKI_EMU_AUDIO_CANCELLED"
                     && shared.services.is_cancelled()
                 {
-                    break;
+                    return Ok(());
                 }
-                failed = true;
+                driver.fail();
                 fail(shared, &cause.into(), session.native_failed_hook());
-                pump.reset_clock();
+                reset();
                 // semantic_event already suspended audio before requesting the
                 // host. Other fatal errors suspend it here but never resume VM.
                 if !session.native_failed_hook() {
@@ -326,6 +361,6 @@ fn pump(
                 }
             }
         }
+        Ok(())
     }
-    Ok(())
 }

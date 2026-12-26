@@ -1,6 +1,8 @@
 //! C ownership boundary. The native worker owns the existing Musica session;
 //! polling and input submission never execute the VM on the platform thread.
+use crate::session::driver::Published;
 use shinki_emu_abi as abi;
+#[cfg(not(target_os = "emscripten"))]
 use shinki_emu_sdk::gpu_scene::GpuSceneHost;
 use shinki_emu_sdk::runtime::{KeyCode, KeyModifiers, KeyState, RuntimeEvent};
 use std::{
@@ -19,9 +21,9 @@ mod owner;
 pub(crate) mod text;
 mod worker;
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "emscripten")))]
 pub(crate) mod harness;
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "emscripten")))]
 mod tests;
 use shinki_emu_sdk::native::NativeFailure as Failure;
 fn invalid(status: abi::Status) -> Failure {
@@ -174,11 +176,6 @@ unsafe extern "C" fn probe(
         Ok(())
     })
 }
-struct Published {
-    pixels: Arc<[u8]>,
-    generation: u64,
-    timestamp_ns: u64,
-}
 struct CpuFrames {
     latest: Mutex<Published>,
     leases: Arc<AtomicUsize>,
@@ -205,8 +202,12 @@ enum Command {
 struct Handle {
     shared: Arc<Shared>,
     commands: SyncSender<Command>,
+    #[cfg(not(target_os = "emscripten"))]
     worker: Option<JoinHandle<Result<(), Failure>>>,
+    #[cfg(target_os = "emscripten")]
+    local: std::cell::RefCell<worker::cooperative::Local>,
 }
+#[cfg(not(target_os = "emscripten"))]
 impl Drop for Handle {
     fn drop(&mut self) {
         if let Some(worker) = self.worker.take() {
@@ -284,69 +285,76 @@ unsafe extern "C" fn open(
                 };
                 text::TextBridge(client.expect("validated async service"))
             }),
+            #[cfg(not(target_os = "emscripten"))]
             gpu_host: unsafe { GpuSceneHost::from_request(raw_request) }.map_err(invalid)?,
+            #[cfg(not(target_os = "emscripten"))]
             cache_directory: unsafe { shinki_emu_sdk::native::host_cache_directory(raw_request) }
                 .map_err(invalid)?,
         };
-        let graphics_owner = unsafe { owner::borrow(request.module_owner) }?;
-        let (commands, receiver) = sync_channel(64);
-        let (ready, ready_rx) = sync_channel(1);
-        let worker_services = services.clone();
-        let worker = std::thread::Builder::new()
-            .name("musica-native".into())
-            .spawn(move || {
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    worker::run(
-                        graphics_owner,
-                        launch,
-                        worker_services.clone(),
-                        receiver,
-                        &ready,
+        #[cfg(target_os = "emscripten")]
+        let owned = unsafe { worker::cooperative::open(raw_request, launch, services) }?;
+        #[cfg(not(target_os = "emscripten"))]
+        let owned = {
+            let graphics_owner = unsafe { owner::borrow(request.module_owner) }?;
+            let (commands, receiver) = sync_channel(64);
+            let (ready, ready_rx) = sync_channel(1);
+            let worker_services = services.clone();
+            let worker = std::thread::Builder::new()
+                .name("musica-native".into())
+                .spawn(move || {
+                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        worker::run(
+                            graphics_owner,
+                            launch,
+                            worker_services.clone(),
+                            receiver,
+                            &ready,
+                        )
+                    }));
+                    let result = result.unwrap_or_else(|_| {
+                        Err(Failure::new(
+                            abi::PANICKED,
+                            "SHINKI_EMU_MUSICA_WORKER_PANIC",
+                            "native worker panicked",
+                        ))
+                    });
+                    if let Err(cause) = &result {
+                        let _ = ready.try_send(Err(cause.clone()));
+                    }
+                    worker_services.invalidate();
+                    result
+                })
+                .map_err(|_| {
+                    Failure::new(
+                        abi::CORE_ERROR,
+                        "SHINKI_EMU_MUSICA_WORKER",
+                        "native worker could not start",
                     )
-                }));
-                let result = result.unwrap_or_else(|_| {
-                    Err(Failure::new(
-                        abi::PANICKED,
-                        "SHINKI_EMU_MUSICA_WORKER_PANIC",
-                        "native worker panicked",
-                    ))
-                });
-                if let Err(cause) = &result {
-                    let _ = ready.try_send(Err(cause.clone()));
-                }
-                worker_services.invalidate();
-                result
-            })
-            .map_err(|_| {
-                Failure::new(
-                    abi::CORE_ERROR,
-                    "SHINKI_EMU_MUSICA_WORKER",
-                    "native worker could not start",
-                )
-            })?;
-        let shared = match ready_rx.recv() {
-            Ok(Ok(shared)) => shared,
-            result => {
-                services.cancel();
-                let joined = worker.join();
-                return Err(match result {
-                    Ok(Err(cause)) => cause,
-                    _ => match joined {
+                })?;
+            let shared = match ready_rx.recv() {
+                Ok(Ok(shared)) => shared,
+                result => {
+                    services.cancel();
+                    let joined = worker.join();
+                    return Err(match result {
                         Ok(Err(cause)) => cause,
-                        _ => Failure::new(
-                            abi::CORE_ERROR,
-                            "SHINKI_EMU_MUSICA_OPEN",
-                            "native worker exited during startup",
-                        ),
-                    },
-                });
-            }
+                        _ => match joined {
+                            Ok(Err(cause)) => cause,
+                            _ => Failure::new(
+                                abi::CORE_ERROR,
+                                "SHINKI_EMU_MUSICA_OPEN",
+                                "native worker exited during startup",
+                            ),
+                        },
+                    });
+                }
+            };
+            Box::new(Handle {
+                shared,
+                commands,
+                worker: Some(worker),
+            })
         };
-        let owned = Box::new(Handle {
-            shared,
-            commands,
-            worker: Some(worker),
-        });
         if owned.shared.services.is_cancelled() {
             return Err(invalid(abi::CANCELLED));
         }
@@ -557,6 +565,12 @@ unsafe extern "C" fn close(session: abi::Session, error: *mut abi::Error) -> abi
         }
         let mut handle = unsafe { Box::from_raw(session.cast::<Handle>()) };
         handle.shared.cancel();
+        #[cfg(target_os = "emscripten")]
+        {
+            handle.shared.services.invalidate();
+            handle.local.get_mut().close()?;
+        }
+        #[cfg(not(target_os = "emscripten"))]
         if let Some(worker) = handle.worker.take() {
             worker.join().map_err(|_| {
                 Failure::new(
@@ -699,6 +713,17 @@ unsafe extern "C" fn resolve_v1(
         Ok(name) => name,
         Err(status) => return status,
     };
+    #[cfg(target_os = "emscripten")]
+    if version == 1 {
+        if name == abi::COOPERATIVE_PUMP_EXTENSION {
+            unsafe { output.write(std::ptr::from_ref(&worker::cooperative::PUMP).cast()) };
+            return abi::OK;
+        }
+        if name == abi::AUDIO_OUTPUT_EXTENSION {
+            unsafe { output.write(std::ptr::from_ref(&abi::AUDIO_OUTPUT_MARKER).cast()) };
+            return abi::OK;
+        }
+    }
     static STANDARD: abi::StandardExtensions =
         abi::standard_extensions!(Some(initialize), Some(probe), Some(control), Some(frame));
     if let Some(table) = STANDARD.resolve(name, version) {

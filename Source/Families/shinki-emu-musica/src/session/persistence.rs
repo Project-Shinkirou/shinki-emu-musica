@@ -52,10 +52,15 @@ impl MusicaSession {
         } else {
             slot % 9 + 1
         };
-        self.store_quick_cursor(next)?;
-        self.last_quick_save_pc_line = Some(pc_line);
-        tracing::debug!(event = "shinki.emu.musica.quick_save.rotated", slot, next);
-        Ok(())
+        #[cfg(target_os = "emscripten")]
+        return self.native.defer_cursor(next, pc_line);
+        #[cfg(not(target_os = "emscripten"))]
+        {
+            self.store_quick_cursor(next)?;
+            self.last_quick_save_pc_line = Some(pc_line);
+            tracing::debug!(event = "shinki.emu.musica.quick_save.rotated", slot, next);
+            Ok(())
+        }
     }
     pub(super) fn quick_load(&mut self) -> SessionResult<()> {
         let slot = if self.native.uses_slot_banks()? {
@@ -143,6 +148,7 @@ impl MusicaSession {
             pixels,
         )?;
         self.native.write_slot(slot, &save, &thumbnail)?;
+        #[cfg(not(target_os = "emscripten"))]
         tracing::info!(event = "shinki.emu.musica.save.completed", slot);
         Ok(())
     }
@@ -175,6 +181,27 @@ impl MusicaSession {
                 ));
             }
         };
+        #[cfg(target_os = "emscripten")]
+        let (mut vm, event) = {
+            let uri = format!(
+                "musica:/scr/{}",
+                saved.checkpoint().map_err(crate::scene::core_error)?.script
+            );
+            let loaded = super::load_script(&self.archive, &uri, encoding)?;
+            let mut vm = MusicaVm::new(
+                uri,
+                loaded.hash,
+                loaded.script,
+                self.vm.state().session_seed,
+            )
+            .map_err(vm_error)?;
+            vm.set_config(self.vm.config().clone()).map_err(vm_error)?;
+            let event = vm
+                .restore_eden_save(&saved, 1)
+                .map_err(crate::scene::core_error)?;
+            (vm, event)
+        };
+        #[cfg(not(target_os = "emscripten"))]
         let (mut vm, event) = MusicaVm::from_eden_save(
             &saved,
             &self.archive,

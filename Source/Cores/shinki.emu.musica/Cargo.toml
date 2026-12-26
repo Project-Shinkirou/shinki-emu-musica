@@ -10,5 +10,8 @@ publish = false
 name = "shinki_emu_musica"
 crate-type = ["cdylib"]
 
-[dependencies]
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
 shinki-emu-musica = { path = "../../Families/shinki-emu-musica", default-features = false, features = ["dynamic-plugin-export", "ffmpeg-vcpkg"] }
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+shinki-emu-musica = { path = "../../Families/shinki-emu-musica", default-features = false, features = ["dynamic-plugin-export"] }
