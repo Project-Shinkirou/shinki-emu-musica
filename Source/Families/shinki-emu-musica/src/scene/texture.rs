@@ -270,7 +270,7 @@ impl Scene {
         uri: &str,
     ) -> SessionResult<TextureAsset> {
         #[cfg(not(target_os = "emscripten"))]
-        let variant = archive.texture_variants.get(uri);
+        let variant = archive.texture_variant(uri);
         #[cfg(target_os = "emscripten")]
         let (source, replacement) = (uri, overrides.get(uri));
         #[cfg(not(target_os = "emscripten"))]

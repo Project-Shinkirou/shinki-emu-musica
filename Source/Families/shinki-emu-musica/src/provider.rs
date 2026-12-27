@@ -24,6 +24,7 @@ pub(crate) struct MusicaProvider {
 pub(crate) const FAMILY_ID: &str = "musica";
 pub(crate) const PLUGIN_ID: &str = "shinki.emu.musica";
 pub(crate) const SUPPORTED_FORMATS: [&str; 2] = ["musica.paz", "musica.sc"];
+pub(crate) const DEFAULT_ENTRY_SCRIPT: &str = "test.sc";
 pub(crate) const PROFILE_FILE_FIELD: &str = "profile_file";
 
 /// Family schema field plus the C ABI presentation metadata available to hosts.
@@ -120,7 +121,7 @@ pub(crate) fn musica_fields() -> Vec<MusicaField> {
             "入口脚本",
             "脚本",
             ConfigKind::String { max_bytes: 256 },
-            ConfigValue::String("test.sc".into()),
+            ConfigValue::String(DEFAULT_ENTRY_SCRIPT.into()),
             "直接进入脚本时从 scr 归档加载的 .sc 文件名，只能填写单个文件名。",
         )
         .flags(ADVANCED),

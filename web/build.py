@@ -62,7 +62,7 @@ subprocess.run(["em++", *clang_flags, "-std=c++17", "-fwasm-exceptions", "-O1" i
     str(target/arch/profile/"libshinki_emu_musica.a"),
     "--no-entry","-sMODULARIZE=1","-sEXPORT_ES6=1","-sEXPORT_NAME=createCore",
     "-sALLOW_MEMORY_GROWTH=1","-sSTACK_SIZE=8388608","-sINITIAL_MEMORY=134217728",
-    "-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString","-sASSERTIONS=0",
+    "-sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString,FS","-sASSERTIONS=0",
     "-sEXPORTED_FUNCTIONS=_malloc,_free,_shinki_emu_query",
     "-sENVIRONMENT=worker","-o","core.mjs"],cwd=out,check=True)
 (out/"core.js").write_text((out/"core.mjs").read_text("utf8").replace("export default createCore;","")+"\n"+

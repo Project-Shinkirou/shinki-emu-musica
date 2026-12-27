@@ -1,5 +1,5 @@
 //! Single-Worker host ownership. The content provider must open an actual
-//! MusicaSession from the granted tree. Never fall back to native path probing.
+//! MusicaSession from the granted tree.
 use super::*;
 use crate::session::{MusicaSession, driver::TurnClock, portable::Services};
 use std::cell::RefCell;
@@ -43,7 +43,11 @@ pub(crate) unsafe fn open(
     };
     request.validate()?;
     let lease = crate::session::lease::SessionLease::acquire()?;
-    let prepared = crate::session::plain::prepare(files, &request.configuration)?;
+    let prepared = crate::session::plain::prepare(
+        files,
+        std::path::Path::new(request.game_path.as_str()),
+        &request.configuration,
+    )?;
     let (_, session) = prepared.finish(request, launch.replacement, lease)?;
     let mut session = Box::new(session);
     let shared = publish(&mut session, window.suspended != 0, &services)?;

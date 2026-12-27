@@ -24,7 +24,10 @@ test artifacts outside production feeds.
 
 ## Private session integration
 
-Web opens an authored loose scr/start.sc project via FileTreeV1.
+Web opens a selected game directory containing key.toml using the desktop PAZ
+mount and default scr/test.sc entry. The browser adapter supplies file metadata
+and reads requested ranges from the granted files. It also opens loose
+scr/start.sc projects via FileTreeV1 when key.toml is absent.
 It indexes scr, bg, st, sys, se, bgm and voice case-insensitively and
 reads individual files on demand (64 MiB limit). The 1280x720 CPU renderer
 supports glyphs and basic sprites. Loose ANI and SQZ files use the native
@@ -60,5 +63,5 @@ For Web discovery the Manager checks the first 16 KiB of scr/start.sc.
 It requires numbered dialogue and an ending plus either a selection with
 both destination labels or a PNG stage with a parameterized BGM command.
 This conservative subset can miss projects that start with a long prelude.
-The Web target only opens loose resources. Native packaged projects, movie
-decoding and subtitle overlays require separate provider and media support.
+Custom desktop launch presets, movie decoding and subtitle overlays are
+not available in the browser.

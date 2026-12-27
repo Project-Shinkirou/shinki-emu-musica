@@ -630,6 +630,10 @@ impl MusicaMountedVfs {
         Ok(())
     }
 
+    pub(crate) fn texture_variant(&self, uri: &str) -> Option<&crate::profile::TextureVariant> {
+        self.texture_variants.get(uri)
+    }
+
     pub(crate) fn texture_source<'a>(&'a self, uri: &'a str) -> &'a str {
         self.texture_variants
             .get(uri)
