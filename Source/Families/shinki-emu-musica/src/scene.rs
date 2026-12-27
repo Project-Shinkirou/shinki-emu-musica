@@ -7,7 +7,7 @@ use roukaku_byte_source::OwnedByteBuffer;
 use roukaku_media_core::{BlendMode, Extent2D, MaskRevealMode, RectI, SceneCommand, TextureFrame};
 use roukaku_platform::SceneFrame;
 use shinki_emu_abi as abi;
-#[cfg(target_os = "emscripten")]
+#[cfg(any(test, target_os = "emscripten"))]
 pub(crate) mod cpu;
 #[cfg(target_os = "emscripten")]
 use cpu::SceneOutput;

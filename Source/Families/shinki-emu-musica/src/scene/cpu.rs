@@ -115,11 +115,28 @@ impl SceneOutput {
                     let x = ox + i64::from(destination.x);
                     let y = oy + i64::from(destination.y);
                     let coverage = (opacity * 255.0).round() as u8;
+                    let x0 = left.max(x);
+                    let x1 = right.min(x + i64::from(destination.width));
+                    if x0 >= x1 || coverage == 0 {
+                        continue;
+                    }
                     for row in top.max(y)..bottom.min(y + i64::from(destination.height)) {
                         let sy = crop.y as u64
                             + (row - y) as u64 * u64::from(crop.height)
                                 / u64::from(destination.height);
-                        for col in left.max(x)..right.min(x + i64::from(destination.width)) {
+                        if crop.width == destination.width && coverage == 255 {
+                            let sx = crop.x as u64 + (x0 - x) as u64;
+                            let start = ((sy * u64::from(tex.width) + sx) * 4) as usize;
+                            let dest = (row as usize * w as usize + x0 as usize) * 4;
+                            let len = (x1 - x0) as usize * 4;
+                            sprite_row(
+                                &mut pixels[dest..dest + len],
+                                &tex.rgba8[start..start + len],
+                                *blend == BlendMode::Opaque,
+                            );
+                            continue;
+                        }
+                        for col in x0..x1 {
                             let sx = crop.x as u64
                                 + (col - x) as u64 * u64::from(crop.width)
                                     / u64::from(destination.width);
@@ -204,5 +221,98 @@ fn over(pixels: &mut [u8], index: u32, color: [u8; 4], coverage: u8) {
     let a = (u32::from(coverage) * u32::from(color[3]) + 127) / 255;
     for (dst, src) in pixels[4 * index as usize..][..3].iter_mut().zip(color) {
         *dst = ((u32::from(src) * a + u32::from(*dst) * (255 - a) + 127) / 255) as u8;
+    }
+}
+
+// The CPU canvas stays opaque even when a source texture has transparency.
+// For unscaled rows the source and destination advance together.
+fn sprite_row(dst: &mut [u8], src: &[u8], opaque: bool) {
+    let pairs = dst
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(src.as_chunks::<4>().0);
+    if opaque {
+        for (out, &[r, g, b, _]) in pairs {
+            *out = [r, g, b, 255];
+        }
+    } else {
+        for (out, color) in pairs {
+            match color[3] {
+                0 => {}
+                255 => *out = *color,
+                alpha => {
+                    let a = u32::from(alpha);
+                    for (dst, src) in out[..3].iter_mut().zip(color) {
+                        *dst =
+                            ((u32::from(*src) * a + u32::from(*dst) * (255 - a) + 127) / 255) as u8;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clipped_unscaled_rows_match_the_scalar_sprite_path() {
+        let source: Vec<_> = (0..=255u8).flat_map(|a| [a, 128, 255 - a, a]).collect();
+        let mut output = SceneOutput::default().rebuild().unwrap();
+        assert!(!output.is_hosted());
+        for blend in [BlendMode::Opaque, BlendMode::Alpha] {
+            let frame = SceneFrame {
+                sequence: 1,
+                width: 252,
+                height: 2,
+                clear_rgba: [174, 32, 18, 255],
+                commands: vec![
+                    SceneCommand::UploadTexture {
+                        resource_id: "source".into(),
+                        frame: TextureFrame {
+                            width: 256,
+                            height: 1,
+                            rgba8: roukaku_media_core::OwnedPixelBuffer::from_vec(source.clone()),
+                        },
+                    },
+                    SceneCommand::PushClip {
+                        rect: RectI::new(1, 0, 250, 2),
+                    },
+                    SceneCommand::Sprite {
+                        id: "sprite".into(),
+                        texture_id: "source".into(),
+                        source: Some(RectI::new(1, 0, 254, 1)),
+                        destination: RectI::new(-1, 0, 254, 2),
+                        opacity: 1.0,
+                        blend,
+                    },
+                    SceneCommand::PopClip,
+                ],
+                semantics: None,
+            };
+            let actual = output
+                .submit(
+                    &frame,
+                    Extent {
+                        width: 252,
+                        height: 2,
+                    },
+                )
+                .unwrap()
+                .unwrap();
+            let mut expected = frame.clear_rgba.repeat(504);
+            for row in 0..2 {
+                for x in 1..251 {
+                    let mut color = source.as_chunks::<4>().0[x + 2];
+                    if blend == BlendMode::Opaque {
+                        color[3] = 255;
+                    }
+                    over(&mut expected, (row * 252 + x) as u32, color, 255);
+                }
+            }
+            assert_eq!(&*actual, expected.as_slice());
+        }
     }
 }

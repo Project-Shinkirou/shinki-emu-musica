@@ -8,7 +8,30 @@ use shinki_emu_sdk::{TextOutline, TextScene, TextSceneLayout};
 const FONT_FAMILY: &str = "Noto Sans JP";
 const FONT_ASSET_ID: &str = "asset:/font/emu/noto-sans-jp";
 
+// Only draws survive a repeated frame. Uploads and releases belong to the
+// transition into this frame and must never be replayed.
+struct VisibleText {
+    raster_scale: f32,
+    regions: Vec<TextSceneLayout>,
+    draws: Vec<SceneCommand>,
+}
+
+impl VisibleText {
+    fn matches(&self, regions: &[TextSceneLayout], scale: f32) -> bool {
+        let outline = |region: &TextSceneLayout| region.outline.map(|o| (o.radius, o.rgba));
+        self.raster_scale == scale
+            && self.regions.len() == regions.len()
+            && self.regions.iter().zip(regions).all(|(a, b)| {
+                a.translation == b.translation
+                    && a.rgba == b.rgba
+                    && outline(a) == outline(b)
+                    && a.request == b.request
+            })
+    }
+}
+
 pub struct MusicaTextRenderer {
+    visible: Option<VisibleText>,
     scene: TextScene,
     pub(crate) encoding: crate::ScriptEncoding,
     pub(crate) shadow: bool,
@@ -78,6 +101,7 @@ impl MusicaTextRenderer {
         .map_err(text_error)?;
         Ok(Self {
             scene: TextScene::new(provider),
+            visible: None,
             encoding,
             shadow: true,
             raster_scale: 1.0,
@@ -152,9 +176,27 @@ impl MusicaTextRenderer {
                 run.script = Some(script.into());
             }
         }
-        self.scene
-            .frame_scaled(regions, self.raster_scale)
-            .map_err(text_error)
+        if let Some(visible) = &self.visible
+            && visible.matches(regions, self.raster_scale)
+        {
+            return Ok(visible.draws.clone());
+        }
+        self.visible = None;
+        let frame = self
+            .scene
+            .frame_parts(regions, self.raster_scale)
+            .map_err(text_error)?;
+        let mut commands = frame.lifecycle;
+        let first_draw = commands.len();
+        for layout in frame.layouts {
+            commands.extend(layout.commands);
+        }
+        self.visible = Some(VisibleText {
+            raster_scale: self.raster_scale,
+            regions: regions.to_vec(),
+            draws: commands[first_draw..].to_vec(),
+        });
+        Ok(commands)
     }
 
     pub(crate) fn compact_slots(
@@ -414,6 +456,7 @@ impl MusicaTextRenderer {
             return self.frame(&mut regions);
         }
         let Some((text, speaker)) = message else {
+            self.visible = None;
             return Ok(self.scene.clear());
         };
         let mut regions = vec![layout_request(
@@ -541,6 +584,49 @@ mod tests {
     use super::*;
     use roukaku_platform::SceneFrame;
     use roukaku_platform_common::WgpuOffscreenRenderer;
+
+    #[test]
+    fn repeated_text_replays_draws_but_never_uploads_or_releases() {
+        let mut text = MusicaTextRenderer::new(crate::ScriptEncoding::ShiftJis).unwrap();
+        let message = Some(("日本語", Some("文字")));
+        let uploads = |cmds: &[SceneCommand]| {
+            cmds.iter()
+                .any(|cmd| matches!(cmd, SceneCommand::UploadGlyph { .. }))
+        };
+        let releases = |cmds: &[SceneCommand]| {
+            cmds.iter()
+                .any(|cmd| matches!(cmd, SceneCommand::ReleaseResource { .. }))
+        };
+        let first = text.commands(message, None).unwrap();
+        assert!(uploads(&first));
+        let repeated = text.commands(message, None).unwrap();
+        assert!(
+            repeated
+                .iter()
+                .any(|cmd| matches!(cmd, SceneCommand::GlyphRun { .. }))
+        );
+        assert!(!uploads(&repeated) && !releases(&repeated));
+        text.shadow = false;
+        assert!(releases(&text.commands(message, None).unwrap()));
+        text.set_raster_scale(2.0).unwrap();
+        assert!(uploads(&text.commands(message, None).unwrap()));
+        assert!(releases(&text.commands(None, None).unwrap()));
+        assert!(uploads(&text.commands(message, None).unwrap()));
+        let choices = ["日本語".to_string(), "文字".to_string()];
+        text.commands(None, Some((&choices, 0))).unwrap();
+        let selected = text.commands(None, Some((&choices, 1))).unwrap();
+        assert!(selected.iter().any(|cmd| matches!(
+            cmd,
+            SceneCommand::GlyphRun {
+                rgba: [255, 220, 96, 255],
+                ..
+            }
+        )));
+        assert_eq!(
+            text.visible.as_ref().unwrap().regions[1].rgba,
+            [255, 220, 96, 255]
+        );
+    }
 
     #[test]
     fn packaged_font_accepts_japanese_punctuation_and_symbols() {
