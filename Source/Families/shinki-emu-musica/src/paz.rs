@@ -1,3 +1,6 @@
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod browser;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
@@ -18,6 +21,7 @@ use roukaku_byte_source::OwnedByteBuffer;
 use roukaku_core::Hash256;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use shinki_emu_sdk::vfs::FileTreeVfs;
 
 use crate::archive::{CacheIdentity, PlaintextCache, PlaintextCacheError};
 
@@ -372,8 +376,26 @@ impl MusicaMountedVfs {
         mount_profile_hash: Hash256,
         cache: Option<PlaintextCache>,
     ) -> Result<Self, PazError> {
-        let mount_id = mount_id.into();
-        let prefix = prefix.into();
+        Self::mount_from(
+            mount_id.into(),
+            prefix.into(),
+            configs,
+            decrypt_provider,
+            mount_profile_hash,
+            cache,
+            None,
+        )
+    }
+
+    fn mount_from(
+        mount_id: String,
+        prefix: String,
+        configs: Vec<PazArchiveConfig>,
+        decrypt_provider: Arc<MusicaPazDecryptProvider>,
+        mount_profile_hash: Hash256,
+        cache: Option<PlaintextCache>,
+        tree: Option<&FileTreeVfs>,
+    ) -> Result<Self, PazError> {
         if prefix != "musica:/" {
             return Err(error(
                 "SHINKI_EMU_MUSICA_PREFIX",
@@ -390,7 +412,10 @@ impl MusicaMountedVfs {
                 archive_role = %config.role,
                 version = config.version
             );
-            let parts = discover_parts(&config.path, &config.game_root)?;
+            let parts = match tree {
+                Some(tree) => tree_parts(tree, &config.path)?,
+                None => discover_parts(&config.path, &config.game_root)?,
+            };
             let total_length = parts
                 .iter()
                 .try_fold(0u64, |total, part| total.checked_add(part.length))
@@ -421,6 +446,7 @@ impl MusicaMountedVfs {
                 xor_key: 0,
             };
             let parsed = parse_archive_index(
+                tree,
                 &mut source,
                 config.index_size_xor,
                 decrypt_provider.as_ref(),
@@ -520,8 +546,18 @@ impl MusicaMountedVfs {
     }
 
     fn decoded_entry(&self, entry: &MountedEntry) -> Result<(Vec<u8>, bool), PazError> {
+        self.decoded_entry_from(entry, None)
+    }
+
+    fn decoded_entry_from(
+        &self,
+        entry: &MountedEntry,
+        tree: Option<&FileTreeVfs>,
+    ) -> Result<(Vec<u8>, bool), PazError> {
         let archive = &self.archives[entry.archive];
-        verify_source_unchanged(archive)?;
+        if tree.is_none() {
+            verify_source_unchanged(archive)?;
+        }
         let identity = CacheIdentity {
             family_id: "musica".into(),
             source_revision: archive.revision,
@@ -553,6 +589,7 @@ impl MusicaMountedVfs {
             return Ok((bytes, true));
         }
         let mut encrypted = read_source_range(
+            tree,
             archive,
             entry.descriptor.offset,
             entry.descriptor.aligned_size,
@@ -790,16 +827,17 @@ fn validate_role_set(configs: &[PazArchiveConfig]) -> Result<(), PazError> {
 }
 
 fn parse_archive_index(
+    tree: Option<&FileTreeVfs>,
     source: &mut ArchiveFile,
     expected_index_xor: u32,
     decrypt_provider: &MusicaPazDecryptProvider,
 ) -> Result<Vec<ArchiveEntryDescriptor>, PazError> {
-    let header = read_source_range(source, 0, if source.version == 0 { 4 } else { 36 })?;
+    let header = read_source_range(tree, source, 0, if source.version == 0 { 4 } else { 36 })?;
     let layout = format::index_layout(&header, source.version, expected_index_xor, source.length)
         .map_err(format_error)?;
     let (index_offset, encrypted_size) = (layout.offset, layout.size);
     source.xor_key = layout.xor;
-    let mut encrypted = read_source_range(source, index_offset, encrypted_size)?;
+    let mut encrypted = read_source_range(tree, source, index_offset, encrypted_size)?;
     source.revision = archive_revision(&source.parts, source.version, source.xor_key, &encrypted);
     xor_byte(&mut encrypted, source.xor_key);
     let decoded = decrypt_bytes(
@@ -831,6 +869,7 @@ fn normalize_entry_name(name: &str) -> Result<String, PazError> {
 }
 
 fn read_exact_range(
+    tree: Option<&FileTreeVfs>,
     path: &Path,
     offset: u64,
     length: u64,
@@ -846,25 +885,40 @@ fn read_exact_range(
             "archive range is out of bounds",
         ));
     }
-    let mut file = File::open(path).map_err(|_| {
+    let unavailable = |_| {
         error(
             "SHINKI_EMU_MUSICA_ARCHIVE_OPEN",
             "PAZ archive cannot be opened",
         )
-    })?;
-    file.seek(SeekFrom::Start(offset))
-        .map_err(|_| error("SHINKI_EMU_MUSICA_ARCHIVE_SEEK", "PAZ archive seek failed"))?;
-    let mut bytes = vec![0; length as usize];
-    file.read_exact(&mut bytes).map_err(|_| {
-        error(
-            "SHINKI_EMU_MUSICA_ARCHIVE_SHORT_READ",
-            "PAZ archive returned a short read",
-        )
-    })?;
-    Ok(bytes)
+    };
+    let read = |file: &mut dyn ArchiveReader| {
+        file.seek(SeekFrom::Start(offset))
+            .map_err(|_| error("SHINKI_EMU_MUSICA_ARCHIVE_SEEK", "PAZ archive seek failed"))?;
+        let mut bytes = vec![0; length as usize];
+        file.read_exact(&mut bytes).map_err(|_| {
+            error(
+                "SHINKI_EMU_MUSICA_ARCHIVE_SHORT_READ",
+                "PAZ archive returned a short read",
+            )
+        })?;
+        Ok(bytes)
+    };
+    match tree {
+        Some(tree) => read(
+            &mut tree
+                .open(path.to_str().unwrap_or_default())
+                .map_err(unavailable)?,
+        ),
+        None => read(&mut File::open(path).map_err(unavailable)?),
+    }
 }
 
-fn read_source_range(source: &ArchiveFile, offset: u64, length: u64) -> Result<Vec<u8>, PazError> {
+fn read_source_range(
+    tree: Option<&FileTreeVfs>,
+    source: &ArchiveFile,
+    offset: u64,
+    length: u64,
+) -> Result<Vec<u8>, PazError> {
     if offset
         .checked_add(length)
         .is_none_or(|end| end > source.length)
@@ -887,7 +941,7 @@ fn read_source_range(source: &ArchiveFile, offset: u64, length: u64) -> Result<V
         }
         let local = start.saturating_sub(logical);
         let count = remaining.min(part.length - local);
-        let bytes = read_exact_range(&part.path, local, count, part.length)?;
+        let bytes = read_exact_range(tree, &part.path, local, count, part.length)?;
         output.extend_from_slice(&bytes);
         remaining -= count;
         start += count;
@@ -981,6 +1035,31 @@ fn verify_source_unchanged(source: &ArchiveFile) -> Result<(), PazError> {
         }
     }
     Ok(())
+}
+
+trait ArchiveReader: Read + Seek {}
+impl<T: Read + Seek> ArchiveReader for T {}
+
+// SAF grants expose lengths and stable in-session names, not OS timestamps.
+fn tree_parts(tree: &FileTreeVfs, base: &Path) -> Result<Vec<ArchivePart>, PazError> {
+    let missing = || error("SHINKI_EMU_MUSICA_ARCHIVE_OPEN", "unavailable PAZ volume");
+    let name = base.to_str().ok_or_else(missing)?;
+    let mut parts = Vec::new();
+    let mut gap = false;
+    for path in std::iter::once(name.to_owned()).chain(('A'..='Z').map(|c| format!("{name}{c}"))) {
+        match tree.open(&path) {
+            Ok(file) if !gap && !file.is_empty() => parts.push(ArchivePart {
+                path: path.into(),
+                length: file.len(),
+                modified: None,
+            }),
+            Err(err) if !parts.is_empty() && err.kind() == std::io::ErrorKind::NotFound => {
+                gap = true
+            }
+            _ => return Err(missing()),
+        }
+    }
+    Ok(parts)
 }
 
 fn discover_parts(base: &Path, game_root: &Path) -> Result<Vec<ArchivePart>, PazError> {
