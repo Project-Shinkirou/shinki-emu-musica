@@ -18,7 +18,7 @@ cargo run -p shinki-emu-musica-cli -- census-media --game-dir .tmp/musica-game -
 
 `list-garbro-titles` 使用有界解压和两阶段 NRBF graph，只输出 `GameRes.Formats.Musica.PazScheme` 对应的作品键名 JSON 数组，不写文件或输出 scheme 内容。名称重复、图结构损坏和预算超限均报错；列出某项不表示其版本受支持。将名称原样传给 `--title`，不按本地目录名猜测。
 
-GARbro reader 先收集 object/metadata/library，再解析有符号 object ID 的 forward reference。未知 record、缺失或重复 reference、角色/类型/key/version 不符合约束时失败，不执行 BinaryFormatter、managed helper 或脚本。Formats.dat 压缩输入最多 256 MiB，解压数据严格小于 256 MiB。
+GARbro reader 先收集 object/metadata/library，再解析有符号 object ID 的 forward reference。未知 record、缺失或重复 reference、角色/类型/key/version 不符合约束时失败，不执行 BinaryFormatter、managed helper 或脚本。`TypeKeys` 只保留 PAZ reader 实际使用的 `png`、`ogg`、`sc`、`avi`，数据库中的其他类型键忽略，不使整个 scheme 失败。Formats.dat 压缩输入最多 256 MiB，解压数据严格小于 256 MiB。
 
 `import-key-profile` 只接受已确认的 `shinki.emu.musica.keys.v1` 严格 UTF-8 TOML，输入限 64 KiB，拒绝未知字段、缺角色、坏 hex 和不可表达的 CP932 password。`import-json-profile` 只接受有界 1 MiB 的严格 `shinki.emu.musica.profile.v1` JSON，拒绝未知字段和重复 map key；保留所有角色 key、类型密码、`archive_xor`、256-byte `video_key`、算法选项及 `texture_overrides`。旧 JSON 未写 `rc4_skip_crc` 时保留 profile.v1 定义的 `true` 语义；keys.v2 的算法字段全部必填。解析错误不带回私有原文。
 

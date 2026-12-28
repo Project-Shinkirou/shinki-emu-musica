@@ -323,16 +323,29 @@ fn extract_roles(
         .map(|value| dictionary_entries(graph, value))
         .transpose()?
         .unwrap_or_default();
-    if type_entries.len() > 4 || type_entries.iter().any(|(key, value)| !["png", "ogg", "sc", "avi"].iter().any(|expected| key.eq_ignore_ascii_case(expected)) || !matches!(graph.dereference(value), Ok(NrbfValue::String(value)) if value.len() <= 1024)) {
+    if type_entries.len() > 64
+        || type_entries
+            .iter()
+            .any(|(key, _)| key.is_empty() || key.len() > 64 || !key.is_ascii())
+    {
         return Err("SHINKI_EMU_GARBRO_TYPE_KEY_SET".into());
     }
-    let passwords = type_entries
-        .into_iter()
-        .map(|(key, value)| match graph.dereference(value) {
-            Ok(NrbfValue::String(value)) => Ok((key.to_ascii_lowercase(), value.to_owned())),
-            _ => Err("SHINKI_EMU_GARBRO_TYPE_KEY_VALUE"),
-        })
-        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    let mut passwords = BTreeMap::new();
+    for (key, value) in type_entries {
+        let key = key.to_ascii_lowercase();
+        // GARbro's GetTypePassword reads only these four keys; extra entries are
+        // stored in its scheme database but ignored by the PAZ reader.
+        if !matches!(key.as_str(), "png" | "ogg" | "sc" | "avi") {
+            continue;
+        }
+        let value = match graph.dereference(value) {
+            Ok(NrbfValue::String(value)) if value.len() <= 1024 => value,
+            _ => return Err("SHINKI_EMU_GARBRO_TYPE_KEY_VALUE".into()),
+        };
+        if passwords.insert(key, value.to_owned()).is_some() {
+            return Err("SHINKI_EMU_GARBRO_TYPE_KEY_SET".into());
+        }
+    }
     let mut roles = BTreeMap::new();
     for (role, value) in arc_entries {
         let role = role.to_ascii_lowercase();

@@ -290,6 +290,12 @@ pub fn decrypt_entry_chunk(
     Ok(bytes)
 }
 
+pub fn audio_role(role: &str) -> bool {
+    matches!(role, "bgm" | "se" | "voice" | "pmbgm" | "pmse" | "pmvoice")
+}
+
+/// Mirrors GARbro's `PazScheme.GetTypePassword`: only names with an extension
+/// use extension dispatch; extensionless entries in audio roles use the ogg key.
 pub fn password_for_entry<'a>(
     entry: &ArchiveEntryDescriptor,
     scheme: &'a PazRoleScheme,
@@ -297,10 +303,18 @@ pub fn password_for_entry<'a>(
     if entry.packed {
         return None;
     }
+    let audio = audio_role(&entry.archive_role);
+    if !entry.name.contains('.') {
+        return if audio {
+            scheme.type_passwords.get("ogg").map(String::as_str)
+        } else {
+            None
+        };
+    }
     let lower = entry.name.to_ascii_lowercase();
     if lower.ends_with(".png") {
         scheme.type_passwords.get("png").map(String::as_str)
-    } else if lower.ends_with(".ogg") || matches!(entry.archive_role.as_str(), "se" | "voice") {
+    } else if lower.ends_with(".ogg") || audio {
         scheme.type_passwords.get("ogg").map(String::as_str)
     } else if lower.ends_with(".sc") {
         scheme.type_passwords.get("sc").map(String::as_str)
@@ -426,4 +440,74 @@ pub fn finish_entry(
         ));
     }
     Ok(decoded)
+}
+
+#[cfg(test)]
+mod password_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn scheme() -> PazRoleScheme {
+        PazRoleScheme {
+            index_key: b"fixture-key".to_vec(),
+            rc4_skip_crc: false,
+            data_key: b"fixture-key".to_vec(),
+            type_passwords: BTreeMap::from([
+                ("png".into(), "image-key".into()),
+                ("ogg".into(), "audio-key".into()),
+                ("sc".into(), "script-key".into()),
+                ("avi".into(), "movie-key".into()),
+            ]),
+            archive_xor: None,
+            video_key: None,
+        }
+    }
+
+    fn descriptor(role: &str, name: &str, packed: bool) -> ArchiveEntryDescriptor {
+        ArchiveEntryDescriptor {
+            archive_role: role.into(),
+            entry_id: "fixture".into(),
+            name: name.into(),
+            offset: 0,
+            unpacked_size: 8,
+            stored_size: 8,
+            aligned_size: 8,
+            packed,
+            video_key: None,
+        }
+    }
+
+    #[test]
+    fn matches_garbro_extension_and_audio_role_dispatch() {
+        let scheme = scheme();
+        let cases = [
+            ("bgm", "track", Some("audio-key")),
+            ("se", "effect", Some("audio-key")),
+            ("voice", "line", Some("audio-key")),
+            ("pmbgm", "track", Some("audio-key")),
+            ("pmse", "effect", Some("audio-key")),
+            ("pmvoice", "line", Some("audio-key")),
+            ("bg", "track", None),
+            ("se", "effect.bin", Some("audio-key")),
+            ("bg", "track.bin", None),
+            ("se", "effect.sc", Some("audio-key")),
+            ("se", "effect.png", Some("image-key")),
+            ("scr", "scenario.sc", Some("script-key")),
+            ("bg", "image.png", Some("image-key")),
+            ("bgm", "track.ogg", Some("audio-key")),
+            ("mov", "opening.mpg", Some("movie-key")),
+            ("mov", "opening.avi", Some("movie-key")),
+            ("mov", "opening.mpeg", Some("movie-key")),
+            ("mov", "opening", None),
+        ];
+        for (role, name, expected) in cases {
+            assert_eq!(
+                password_for_entry(&descriptor(role, name, false), &scheme),
+                expected,
+                "{role}:{name}"
+            );
+        }
+        let packed = descriptor("bgm", "track", true);
+        assert_eq!(password_for_entry(&packed, &scheme), None);
+    }
 }

@@ -100,7 +100,10 @@ fn imports_valid_nrbf_into_canonical_toml_without_executable_patch() {
     let mut fixture = Fixture::new();
     fixture.object("Fixture.Pair", &["key", "value"]);
     fixture.string("Public Fixture");
-    fixture.object("GameRes.Formats.Musica.PazScheme", &["Version", "ArcKeys"]);
+    fixture.object(
+        "GameRes.Formats.Musica.PazScheme",
+        &["Version", "ArcKeys", "TypeKeys"],
+    );
     fixture.bytes.extend([8, 8]); // MemberPrimitiveTyped(Int32)
     fixture.bytes.extend(0_i32.to_le_bytes());
     fixture.bytes.push(16);
@@ -114,6 +117,20 @@ fn imports_valid_nrbf_into_canonical_toml_without_executable_patch() {
         fixture.object("Fixture.PazKey", &["IndexKey", "DataKey"]);
         fixture.key();
         fixture.key();
+    }
+    fixture.bytes.push(16);
+    fixture.id();
+    fixture.bytes.extend(5_i32.to_le_bytes());
+    for (key, value) in [
+        ("png", "image-key"),
+        ("ogg", "audio-key"),
+        ("sc", "script-key"),
+        ("avi", "movie-key"),
+        ("wav", "ignored-by-garbro"),
+    ] {
+        fixture.object("Fixture.Pair", &["key", "value"]);
+        fixture.string(key);
+        fixture.string(value);
     }
     fixture.bytes.push(11);
     let mut compressed =
@@ -135,5 +152,12 @@ fn imports_valid_nrbf_into_canonical_toml_without_executable_patch() {
     assert!(!profile.rc4_skip_crc);
     assert_eq!(profile.archive_keys.len(), FIXTURE_ARCHIVE_ROLES.len());
     assert_eq!(profile.archive_keys["bg"].index_key_hex, "01020304");
+    let passwords = &profile.archive_keys["bg"].type_passwords;
+    assert_eq!(passwords.len(), 4);
+    assert_eq!(passwords["png"], "image-key");
+    assert_eq!(passwords["ogg"], "audio-key");
+    assert_eq!(passwords["sc"], "script-key");
+    assert_eq!(passwords["avi"], "movie-key");
+    assert!(!passwords.contains_key("wav"));
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
 }
