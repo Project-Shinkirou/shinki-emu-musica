@@ -504,7 +504,8 @@ impl MusicaMountedVfs {
                 source_revision: archives[entry.archive].revision,
                 content_hash: None,
                 method: entry_method(&entry.descriptor).into(),
-                media_kind: media_kind(&entry.descriptor.name).into(),
+                media_kind: media_kind(&entry.descriptor.archive_role, &entry.descriptor.name)
+                    .into(),
             })
             .collect();
         let manifest = ArchiveManifest {
@@ -1140,14 +1141,15 @@ fn discover_parts(base: &Path, game_root: &Path) -> Result<Vec<ArchivePart>, Paz
     Ok(parts)
 }
 
-fn media_kind(name: &str) -> &'static str {
-    match Path::new(name)
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-        .as_str()
-    {
+fn media_kind(role: &str, name: &str) -> &'static str {
+    let Some(extension) = Path::new(name).extension().and_then(|value| value.to_str()) else {
+        return if shinki_emu_musica_format::paz::audio_role(role) {
+            "audio"
+        } else {
+            "binary"
+        };
+    };
+    match extension.to_ascii_lowercase().as_str() {
         "sc" => "script",
         "png" | "jpg" | "bmp" => "image",
         "ogg" | "wav" => "audio",

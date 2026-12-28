@@ -495,3 +495,15 @@ fn explicit_crc_skip_option_decrypts_both_native_v2_entry_variants() {
         );
     }
 }
+
+#[test]
+fn extensionless_audio_roles_match_garbro_media_kind() {
+    for role in ["bgm", "se", "voice", "pmbgm", "pmse", "pmvoice"] {
+        assert_eq!(media_kind(role, "track"), "audio", "{role}");
+    }
+    for role in ["bg", "scr", "st", "sys", "mov"] {
+        assert_eq!(media_kind(role, "track"), "binary", "{role}");
+    }
+    assert_eq!(media_kind("se", "effect.bin"), "binary");
+    assert_eq!(media_kind("bgm", "track.ogg"), "audio");
+}
