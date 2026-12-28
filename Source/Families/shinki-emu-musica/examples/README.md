@@ -1,6 +1,6 @@
 # Musica plain script check (test only)
 
-Run from the repository root with CoreKit 91fd68a72d7d2c2f30826a986572f6d21a23a401
+Run from the repository root with CoreKit df6b96652c9a7f23f2545df878a3d6420396ad05
 in the sibling CoreKit directory. Use Rust stable with the Emscripten target
 and the Emscripten C++ linker on PATH. On Windows with an exe-only SDK set
 CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_LINKER to em++.exe.
