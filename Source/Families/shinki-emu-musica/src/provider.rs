@@ -130,7 +130,7 @@ pub(crate) fn musica_fields() -> Vec<MusicaField> {
             "脚本归档",
             "文件",
             "",
-            "代替 scr.paz 读取的脚本归档，路径相对游戏目录；留空使用 scr.paz。",
+            "代替 scr.paz/scr.dat 读取的脚本归档，路径相对游戏目录；留空依次使用 scr.paz、scr.dat。",
         )
         .flags(FILE | GAME_RELATIVE | ADVANCED),
         MusicaField::text(
@@ -138,7 +138,7 @@ pub(crate) fn musica_fields() -> Vec<MusicaField> {
             "系统归档",
             "文件",
             "",
-            "代替 sys.paz 读取的系统归档，路径相对游戏目录；留空使用 sys.paz。",
+            "代替 sys.paz/sys.dat 读取的系统归档，路径相对游戏目录；留空依次使用 sys.paz、sys.dat。",
         )
         .flags(FILE | GAME_RELATIVE | ADVANCED),
         MusicaField::text(

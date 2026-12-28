@@ -32,7 +32,7 @@ description: Musica のフォーマット、ネイティブ動作、制約。
 | 動画 | 元の SC ディレクトリから movie/wait/end のみの独立した `.movie` スクリプトを検出し、動画の存在も確認します。`movie_index` で元の `.chain file.sc` 索引も指定できます。動画を含む通常のシナリオは除外します。 | `frontend.movies` に追加初期化が必要なリリースのスクリプト入口 |
 | 音楽/CG | 実際の `bgm` アーカイブの `.ogg` を音楽一覧に使います。通常の画像ディレクトリから CG と背景は区別できません。 | 元の音楽がない場合は `frontend.bgm`、CG 索引は `frontend.cg` |
 | 登場人物 | 実際の `voice` アーカイブの `.ogg` 名から `-`/`_` より前の部分を取得します。区切りがなければ拡張子と末尾の数字を除きます。名前の意味は解釈しません。 | `voice_characters` JSON 配列 `{prefix,label,enabled}` で名前・順序・初期設定を補足 |
-| アーカイブの役割 | `key.toml` の実際の `archive_keys`。probe/open は同じ PAZ 0/1/2 構造・復号・索引とエントリの境界検証を使います。 | `archive_keys.<role>.required` は既定で **true**。任意のアーカイブは false。欠落は省略し、存在する壊れたファイルはエラー |
+| アーカイブの役割 | `key.toml` の実際の `archive_keys`。各役割は `<role>.paz`、次に `<role>.dat` を解決し、probe/open は同じ PAZ 0/1/2 構造・復号・索引とエントリの境界検証を使います。 | `archive_keys.<role>.required` は既定で **true**。任意のアーカイブは false。欠落は省略し、存在する壊れたファイルはエラー |
 
 自動 probe はゲームにある既定の `key.toml` を使い、マウント後に解析できる SC コマンドを確認します。暗号化 PAZ に共通マジックはないため、ファイル名だけでは識別しません。既定の鍵がなければ自動一致せず、外部 `profile_file` の明示選択では同じ検証を使います。probe は鍵をインストールしません。CLI インポートの宣言済み役割は既定で `required=true`、keys.v1/profile.v1 の明示的な `required=false` は保持します。GARbro に任意フラグはないため、出力された私有 key.toml を明示的に編集します。必須ファイルの欠落は役割名と期待パスを報告します。
 

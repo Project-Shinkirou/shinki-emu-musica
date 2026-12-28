@@ -64,32 +64,27 @@ pub fn mount_musica_with_resources(
                 _ => "",
             };
             let path = if alias.is_empty() {
-                root.join(format!("{role}.paz"))
+                match resolve_default_archive(&root, role) {
+                    Ok(Some(path)) => path,
+                    Ok(None) if !archive_key.required => return None,
+                    Ok(None) => {
+                        return Some(Err(CoreError::invalid(
+                            "SHINKI_EMU_MUSICA_ARCHIVE_MISSING",
+                            format!(
+                                "required archive role {role} is missing: {} or {}",
+                                root.join(format!("{role}.paz")).display(),
+                                root.join(format!("{role}.dat")).display(),
+                            ),
+                        )));
+                    }
+                    Err(error) => return Some(Err(error)),
+                }
             } else {
                 match crate::resources::resource_file(&root, alias) {
                     Ok(path) => path,
                     Err(error) => return Some(Err(error)),
                 }
             };
-            match path.try_exists() {
-                Ok(false) if !archive_key.required => return None,
-                Ok(false) => {
-                    return Some(Err(CoreError::invalid(
-                        "SHINKI_EMU_MUSICA_ARCHIVE_MISSING",
-                        format!(
-                            "required archive role {role} is missing: {}",
-                            path.display()
-                        ),
-                    )));
-                }
-                Err(_) => {
-                    return Some(Err(CoreError::invalid(
-                        "SHINKI_EMU_MUSICA_ARCHIVE_PATH",
-                        format!("archive role {role} is inaccessible"),
-                    )));
-                }
-                Ok(true) => {}
-            }
             Some(Ok(PazArchiveConfig {
                 role: role.clone(),
                 path,
@@ -161,6 +156,23 @@ fn resolve_texture_file(root: &Path, relative: &str) -> Result<PathBuf, CoreErro
 
 fn invalid(code: &'static str, message: &'static str) -> CoreError {
     CoreError::invalid(code, message)
+}
+
+fn resolve_default_archive(root: &Path, role: &str) -> Result<Option<PathBuf>, CoreError> {
+    for extension in ["paz", "dat"] {
+        let path = root.join(format!("{role}.{extension}"));
+        match path.try_exists() {
+            Ok(true) => return Ok(Some(path)),
+            Ok(false) => {}
+            Err(_) => {
+                return Err(invalid(
+                    "SHINKI_EMU_MUSICA_ARCHIVE_PATH",
+                    "archive file is inaccessible",
+                ));
+            }
+        }
+    }
+    Ok(None)
 }
 
 #[cfg(test)]

@@ -32,7 +32,7 @@ description: Musica 的格式、原生行为与限制。
 | 影片 | 扫描原版脚本目录，发现仅含 movie/wait/end 的独立 `.movie` 包装脚本，且目标影片必须存在；也可用 `movie_index` 指定原版 `.chain file.sc` 索引。含影片的普通剧情脚本不作为入口。 | `frontend.movies`：需要额外初始化的发行版可显式提供脚本入口 |
 | 音乐/CG | 音乐列表来自实际 `bgm` 归档的 `.ogg`。普通图像目录无法区分 CG 与背景。 | 找不到原版音乐时用 `frontend.bgm`；CG 索引用 `frontend.cg` |
 | 角色 | 实际 `voice` 归档 `.ogg` 文件名取 `-`/`_` 前一段；无分隔符时去扩展名与末尾数字。核心不解释角色名。 | `voice_characters` JSON 数组 `{prefix,label,enabled}` 补充名称、顺序与初始开关 |
-| 归档角色 | 私有 `key.toml` 的实际 `archive_keys`；probe/open 共用 PAZ 0/1/2 结构、解密、索引/条目边界校验。 | `archive_keys.<role>.required` 默认 **true**；可选归档显式写 false。缺可选文件跳过，已存在但损坏的文件仍报错 |
+| 归档角色 | 私有 `key.toml` 的实际 `archive_keys`；每个角色依次解析 `<role>.paz`、`<role>.dat`，probe/open 共用 PAZ 0/1/2 结构、解密、索引/条目边界校验。 | `archive_keys.<role>.required` 默认 **true**；可选归档显式写 false。缺可选文件跳过，已存在但损坏的文件仍报错 |
 
 自动 probe 读取游戏已有的默认 `key.toml`，挂载后验证脚本归档中有可解析的 SC 命令。加密 PAZ 没有通用魔数，不能只靠文件名识别；没有默认密钥便不自动匹配。显式选择外部 `profile_file` 后仍走同一挂载校验，probe 不安装密钥。CLI 导入默认每个已声明角色 `required=true`，保留 keys.v1/profile.v1 输入的显式 `required=false`；GARbro 没有可选标志，需要修改导入后的私有 key.toml。缺必需归档时，错误列出角色与期望路径。
 

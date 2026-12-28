@@ -50,7 +50,11 @@ pub(crate) fn mount_tree(tree: shinki_emu_abi::FileTreeV1) -> io::Result<Box<dyn
     let hash = Hash256::from_sha256(&bytes);
     let mut configs = Vec::new();
     for (role, source) in &profile.archive_keys {
-        let path = format!("{role}.paz");
+        let path = ["paz", "dat"]
+            .into_iter()
+            .map(|extension| format!("{role}.{extension}"))
+            .find(|path| tree.open(path).is_ok())
+            .unwrap_or_else(|| format!("{role}.paz"));
         if !source.required && tree.open(&path).is_err() {
             continue;
         }
@@ -197,7 +201,37 @@ fn browser_reads_mounted_scripts_without_starting_the_vm() {
 }
 
 #[test]
+fn browser_mounts_dat_named_archives() {
+    let root = tempfile::tempdir().unwrap();
+    crate::test_fixture::game(root.path(), b"fixture");
+    for role in crate::test_fixture::FIXTURE_ARCHIVE_ROLES {
+        std::fs::rename(
+            root.path().join(format!("{role}.paz")),
+            root.path().join(format!("{role}.dat")),
+        )
+        .unwrap();
+    }
+    let browser = mount(root.path()).unwrap();
+    let entries = browser.entries().unwrap();
+    for path in ["logical/scr/test.sc", "archive/scr.dat/test.sc"] {
+        let entry = entries.iter().find(|entry| entry.path == path).unwrap();
+        assert_eq!(entry.size, 7);
+        assert!(entry.formats.contains(&Format::Utf8));
+    }
+}
+
+#[test]
 fn browser_reads_short_tree_ranges_without_copying_the_archive() {
+    tree_browser_roundtrip(false);
+}
+
+#[test]
+fn browser_reads_dat_tree_archives_without_copying_the_archive() {
+    tree_browser_roundtrip(true);
+}
+
+#[cfg(test)]
+fn tree_browser_roundtrip(rename_to_dat: bool) {
     use shinki_emu_abi as abi;
     use std::ffi::c_void;
 
@@ -252,6 +286,15 @@ fn browser_reads_short_tree_ranges_without_copying_the_archive() {
     }
     let root = tempfile::tempdir().unwrap();
     crate::test_fixture::game(root.path(), b"script");
+    if rename_to_dat {
+        for role in crate::test_fixture::FIXTURE_ARCHIVE_ROLES {
+            std::fs::rename(
+                root.path().join(format!("{role}.paz")),
+                root.path().join(format!("{role}.dat")),
+            )
+            .unwrap();
+        }
+    }
     let mut files: Files = std::fs::read_dir(root.path())
         .unwrap()
         .flatten()
@@ -287,6 +330,20 @@ fn browser_reads_short_tree_ranges_without_copying_the_archive() {
         .into_iter()
         .find(|e| e.path == "logical/scr/test.sc")
         .unwrap();
+    let archive_path = if rename_to_dat {
+        "archive/scr.dat/test.sc"
+    } else {
+        "archive/scr.paz/test.sc"
+    };
+    for path in ["logical/scr/test.sc", archive_path] {
+        let candidate = browser
+            .entries()
+            .unwrap()
+            .into_iter()
+            .find(|candidate| candidate.path == path)
+            .unwrap();
+        assert_eq!(candidate.size, 6);
+    }
     let mut text = [0; 6];
     assert_eq!(
         browser.read(entry.id, Format::Utf8, 0, &mut text).unwrap(),

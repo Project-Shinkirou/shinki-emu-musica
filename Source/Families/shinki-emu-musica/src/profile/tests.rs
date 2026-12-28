@@ -215,3 +215,34 @@ fn declared_custom_roles_allow_missing_optional_files_and_report_required_paths(
             .contains(root.path().join("scr.paz").to_str().unwrap())
     );
 }
+
+#[test]
+fn dat_named_archives_mount_and_paz_keeps_precedence() {
+    let root = tempfile::tempdir().unwrap();
+    crate::test_fixture::game(root.path(), b".end\r\n");
+    for role in FIXTURE_ARCHIVE_ROLES {
+        std::fs::rename(
+            root.path().join(format!("{role}.paz")),
+            root.path().join(format!("{role}.dat")),
+        )
+        .unwrap();
+    }
+    let archive = mount_musica(root.path(), Path::new(MUSICA_KEY_FILE)).unwrap();
+    assert_eq!(
+        &*archive
+            .read_range("musica:/scr/test.sc", 0, 6)
+            .unwrap()
+            .bytes,
+        b".end\r\n"
+    );
+    crate::test_fixture::asset(root.path(), "scr", "other.sc", b"wrong");
+    let archive = mount_musica(root.path(), Path::new(MUSICA_KEY_FILE)).unwrap();
+    assert!(archive.read_range("musica:/scr/test.sc", 0, 6).is_err());
+    assert_eq!(
+        &*archive
+            .read_range("musica:/scr/other.sc", 0, 5)
+            .unwrap()
+            .bytes,
+        b"wrong"
+    );
+}
