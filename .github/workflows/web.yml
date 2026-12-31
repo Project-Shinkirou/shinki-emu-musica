@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: Project-Shinkirou/ShinkiEMU-CoreKit
-          ref: 0799e98441e2d7ae71405dd9f212df2a72a4225e
+          ref: f86a91f6ffdf951ce8e3c105ee6ef4ece44c4ad8
           path: CoreKit
           persist-credentials: false
       - uses: actions/checkout@v7
